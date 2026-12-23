@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+## 1.2
 - ENSEMBLE plays whole chords all the way up: every key you hold on top gets a flute of its own, a single line stays one bound solo flute
 - ENSEMBLE: the alto flutes in the middle no longer come in louder than the choir below them
 
