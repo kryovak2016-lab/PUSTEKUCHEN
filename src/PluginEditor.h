@@ -69,6 +69,15 @@ public:
     using swtd::HelpButton::HelpButton;
     void paint(juce::Graphics &) override;
 };
+/* the looks: the rendered original and four painted ones (tools/design/skins.py) */
+struct Skin { const char *name, *file; };
+inline constexpr Skin SKINS[] = { { "CLASSIC", "" }, { "OIL SLICK", "oil" }, { "CANDY", "candy" }, { "CRYSTAL ZEBRA", "crystal" }, { "BONE & LACQUER", "bone" } };
+class SkinButton : public juce::Button
+{
+public:
+    SkinButton() : juce::Button("SKIN") { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    void paintButton(juce::Graphics &, bool over, bool down) override;
+};
 class Panel : public juce::Component, private juce::Timer
 {
 public:
@@ -88,12 +97,16 @@ public:
     PustekuchenProcessor &proc;
     juce::OwnedArray<Control> controls; juce::OwnedArray<Pearl> pearls;
     Case window;
+    SkinButton skinButton; int skin = 0;
+    void setSkin(int n); void skinMenu();
+    static juce::String skinPicture(int skin, const char *part);
     swtd::KofiButton kofi; Help help { "pustekuchen" };
     struct Look { juce::Image back; std::vector<juce::Image> knob; int knobSize = 0; double px = 0; };      /* the front, made for one size */
     const Look &look() const { return zoomed && closer.px > 0 ? closer : plain; }
     juce::Image tag; juce::Typeface::Ptr face;
 private:
-    static void make(Look &, double s);
+    static void make(Look &, double s, int skin);
+    double lastS = 0, lastNear = 0;
     Look plain, closer; bool zoomed = false;
     void timerCallback() override;
     void menu(); void done(bool keep);
