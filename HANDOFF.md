@@ -1,7 +1,7 @@
 # HANDOFF - PUSTEKUCHEN (woodwinds, all computed, no samples)
 
 ## State
-- Plugin (VST3/AU/LV2/Standalone, code Pstk) runs; with its own panel: an open case of eight 3D woodwinds whose keys follow the fingering, a dandelion that loses seeds to the breath, a grenadilla deck. PR #1 with `test` + `hold`.
+- Plugin (VST3/AU/LV2/Standalone, code Pstk) runs; with its own panel: an open case of eight 3D woodwinds whose keys follow the fingering, a dandelion that loses seeds to the breath, a grenadilla deck.
 - While a group plays, POLY is lit and SOLO leads back to the solo instrument; DEEP CHOIR has no slide and no inhale, but bend and pressure for every finger. The display names the instrument when it is not the loaded sound's own (`soundInst`).
 - 10 instruments: 5 flutes (concert .. contrabass), oboe, cor anglais, bassoon, DEEP CHOIR, ENSEMBLE. SOLO binds and slides, POLY plays chords.
 - Start values: bass flute, solo. SLIDE is off in every sound (decided 23.12.2026), the knob stays. MPE on: bend 48 semitones, pressure = breath and speed of the slide.
@@ -26,6 +26,6 @@
 - The layout stands twice: front.py and src/PluginEditor.cpp. `Case` mixes three pictures per key and lights the chosen instrument by `who0..2.png`; fingerings in `Case::fingers`.
 
 ## Open
-- Sound approved 23.12.2026; released as 1.0 (all low flutes stay).
-- Homepage: branch `pustekuchen-1.0` there holds the card and the manual; merge it with the release and run `gen_index.py`. Discord follows by itself.
-- Not checked: a real MPE keyboard, a DAW, Mac.
+- 1.0 is out (23.12.2026: Windows, Mac, Linux, homepage card, manual, P0RT4L, Discord). Wait for reports; changes on a new branch from `main`, notes under `## Unreleased`.
+- After a change of the panel: new pictures for the manual and the card (homepage, `tools/manuals/crops/pustekuchen.json`).
+- Not checked by hand: a real MPE keyboard, a DAW, Mac.
