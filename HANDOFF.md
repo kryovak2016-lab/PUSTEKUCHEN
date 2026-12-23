@@ -6,6 +6,7 @@
 - Start values: bass flute, solo, slide .6. MPE on: bend 48 semitones, pressure = breath and speed of the slide.
 
 ## Decided
+- The panel's look is approved (23.12.2026): keep it, only add to it.
 - DEEP CHOIR (round 2, no. 2) is the signature: its sound never changes. ENSEMBLE stays. Bassoon and bass flute are good.
 - No piccolo, no heckelphone. Reeds only pull a note with the lips (short), they never slide long. Pressure hurries a slide, never holds it.
 - More air and life for the reeds (they sounded loveless).
@@ -22,5 +23,5 @@
 
 ## Open
 - Feedback on the listening version; which low flutes stay; amount of air.
-- The panel waits for the go-ahead. Then: 3 SIGNATURE presets, welcome card, full manual, icon, section zoom, homepage card, release 1.0 (`[major]`).
+- NEXT: section zoom, welcome card, full manual, icon (own colour, SWTD logo, short name). Then 3 SIGNATURE presets (after the feedback on the sound), homepage card, release 1.0 (`[major]`).
 - Not checked: a real MPE keyboard, a DAW, Mac.
