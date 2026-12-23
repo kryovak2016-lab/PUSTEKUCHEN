@@ -30,6 +30,7 @@
 ## Learned
 - 1.0 scratched: one solo note was up to 11 dB over the limiter, and the limiter's gain trembled with every wave (10 % distortion). `Guard` in `dsp/room.h` follows the loudest peak of the last 40-80 ms; solo level .30 (ENSEMBLE has its own levels, the line above the choir). A peak below 1 proves nothing: measure the level BEFORE the guard. Tests: "the guard stands still", "at full breath".
 - Up to 1.2 chords were squeezed by 3-10 dB (heard as pumping, most with much ROOM). Levels in `controls()`: six keys have to pass the guards nearly untouched; `passed()` and the test "a chord of six" watch it.
+- Up to 1.3 the window crawled under Windows while seeds flew: an image of `SoftwareImageType` is uploaded to the graphics card again EVERY time it is drawn, and `drawImageTransformed(.., true)` makes a clip layer per call. Finished pictures go through `pics::finished()`, the case is drawn in tiles, shadows are pictures. `tick()` alone says nothing: `tools/paint_bench.cpp` measures the drawing, the workflow "paint time" does it on Windows.
 
 ## Open
 - 1.0 is out (23.12.2026: Windows, Mac, Linux, homepage card, manual, P0RT4L, Discord). Wait for reports; changes on a new branch from `main`, notes under `## Unreleased`.

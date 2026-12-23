@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The flying dandelion seeds no longer slow down the window (Windows above all): the pictures stay on the graphics card instead of being sent there again for every frame
+- A computer that cannot keep up gets fewer seeds
+
 ## 1.3
 - Chords breathe freely: the protection against peaks no longer squeezes them, in POLY, DEEP CHOIR and ENSEMBLE, also with a lot of room
 - Chord sounds are quieter for it; turn VOLUME up if you want them louder

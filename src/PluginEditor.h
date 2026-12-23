@@ -61,7 +61,8 @@ private:
     void draw(juce::Rectangle<int>);
     void blow(float dt, float breath);
     static void fingers(int inst, int note, bool closed[14]);
-    Panel &panel; Row row[ROWS]; pics::Rgb state[3]; std::vector<uint8_t> a, b, w; juce::Image out, seedPic; std::vector<Seed> seeds; float due = 0; int hover = -1; bool first = true; juce::Random rnd { 7 };
+    Panel &panel; Row row[ROWS]; pics::Rgb state[3]; std::vector<uint8_t> a, b, w; juce::Image out, seedPic[12], seedShade[12]; std::vector<Seed> seeds; float slow = 1.0f / 60;
+    struct Tile { juce::Rectangle<int> r; juce::Image im; }; std::vector<Tile> tiles;      /* `out` in pieces, so only what changed goes to the graphics card */ float due = 0; int hover = -1; bool first = true; juce::Random rnd { 7 };
 };
 class Help : public swtd::HelpButton
 {

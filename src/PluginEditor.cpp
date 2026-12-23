@@ -49,7 +49,7 @@ void Control::paint(juce::Graphics &g)
             { juce::Image::BitmapData o(made, juce::Image::BitmapData::writeOnly), x(A, juce::Image::BitmapData::readOnly), y(B, juce::Image::BitmapData::readOnly);
             for (int r = 0; r < madeFor; r++) { auto *d = o.getLinePointer(r); auto *s = x.getLinePointer(r); auto *t = y.getLinePointer(r);
                 for (int c = 0; c < madeFor * 4; c += 4) { const int al = t[c + juce::PixelARGB::indexA]; for (int k = 0; k < 4; k++) { const int v = (s[c + k] * (256 - m) + t[c + k] * m) >> 8; d[c + k] = (uint8_t)(k == juce::PixelARGB::indexA ? v : juce::jmin(al, v * u >> 8)); } } } }
-            wear(madeFor);
+            wear(madeFor); made = pics::finished(made);
         }
         exact(g, made, *this);
     }
@@ -147,8 +147,16 @@ void Case::fit(int wd, int h)
         a[at] = (uint8_t)p; b[at] = (uint8_t)q; w[at] = (uint8_t)(vp + vq > 0 ? 255 * vp / (vp + vq) : 255); if (w[at] > 252) w[at] = 255;
         for (int i : { p, q }) { auto &r = row[i]; if (i == q && w[at] == 255) continue; r.x0 = juce::jmin(r.x0, x); r.x1 = juce::jmax(r.x1, x + 1); r.y0 = juce::jmin(r.y0, y); r.y1 = juce::jmax(r.y1, y + 1); } }
     for (int i = 0; i < 8; i++) { auto &k = row[i].kx; k.clear(); const auto &t = KEYROW[i]; for (int j = 0; j + 1 < t.n; j++) k.push_back(juce::roundToInt((t.x[j] + t.x[j + 1]) * 0.5f * (float)wd / 1400.0f)); }
-    out = juce::Image(juce::Image::RGB, wd, h, false, juce::SoftwareImageType()); draw({ 0, 0, wd, h }); repaint();
-    if (!seedPic.isValid()) seedPic = pics::load("seeds_png");
+    out = juce::Image(juce::Image::RGB, wd, h, false, juce::SoftwareImageType()); tiles.clear();
+    for (int y = 0; y < h; y += 96) for (int x = 0; x < wd; x += 240) tiles.push_back({ juce::Rectangle<int>(x, y, 241, 97).getIntersection(out.getBounds()), {} });      /* (one pixel over the next, no seams) */
+    draw({ 0, 0, wd, h }); repaint();
+    if (!seedPic[0].isValid()) {      /* every seed and its shadow, ready to draw */
+        auto all = juce::SoftwareImageType().convert(pics::load("seeds_png")); const int n = juce::jmin(12, all.getWidth() / 160);
+        for (int i = 0; i < n; i++) {
+            juce::Image one(juce::Image::ARGB, 160, 160, true, juce::SoftwareImageType()), dark(juce::Image::ARGB, 160, 160, true, juce::SoftwareImageType());
+            { juce::Image::BitmapData s(all, i * 160, 0, 160, 160, juce::Image::BitmapData::readOnly), o(one, juce::Image::BitmapData::writeOnly), d(dark, juce::Image::BitmapData::writeOnly);
+              for (int y = 0; y < 160; y++) for (int x = 0; x < 160; x++) { const auto c = s.getPixelColour(x, y); o.setPixelColour(x, y, c); d.setPixelColour(x, y, juce::Colours::black.withAlpha(0.45f * c.getFloatAlpha())); } }
+            seedPic[i] = pics::finished(one); seedShade[i] = pics::finished(dark); } }
 }
 int Case::who(juce::Point<int> p) const
 {
@@ -160,14 +168,21 @@ void Case::mouseExit(const juce::MouseEvent &) { hover = -1; }
 void Case::mouseDown(const juce::MouseEvent &e) { if (e.mods.isPopupMenu()) { swtd::MidiLearn::showMenuFor(*this, panel.proc.param(INST)); return; } if (const int i = who(e.getPosition()); i >= 0) panel.choose(i); }
 void Case::blow(float dt, float breath)
 {
-    const float u = 1.0f; juce::Rectangle<float> dirty; auto box = [&](const Seed &s) { return juce::Rectangle<float>(120, 120).withCentre({ s.x + 3, s.y + 4 }).expanded(6); };
+    const float u = 1.0f; juce::Rectangle<int> dirty; auto box = [&](const Seed &s) { return juce::Rectangle<float>(120, 120).withCentre({ s.x + 3, s.y + 4 }).expanded(6); };
+#if JUCE_WINDOWS      /* one area is drawn faster than a clip of seventy */
+    auto touch = [&](const Seed &s) { dirty = dirty.getUnion(box(s).getSmallestIntegerContainer()); };
+#else
+    auto touch = [&](const Seed &s) { repaint(box(s).getSmallestIntegerContainer()); };
+#endif
+    slow += (juce::jmin(0.1f, dt) - slow) * 0.05f; const size_t most = slow > 0.034f ? 8 : slow > 0.024f ? 18 : 36;      /* a computer that cannot keep up gets fewer of them */
     for (auto &s : seeds) {
-        repaint(box(s).getSmallestIntegerContainer()); s.t += dt; const float push = 20 + 190 * breath;      /* the breath carries them, without it they sink */
+        touch(s); s.t += dt; const float push = 20 + 190 * breath;      /* the breath carries them, without it they sink */
         s.vx += (-push * (0.7f + 0.5f * s.size) - s.vx) * juce::jmin(1.0f, dt * 1.6f); s.vy += ((14 + 26 * std::sin(s.t * 1.7f + s.wob) + 18 * std::sin(s.t * 0.6f + 2 * s.wob)) * (0.5f + breath) - s.vy) * juce::jmin(1.0f, dt * 2);
-        s.x += s.vx * dt * u; s.y += s.vy * dt * u; s.turn += s.spin * dt * (0.4f + breath); repaint(box(s).getSmallestIntegerContainer()); }
+        s.x += s.vx * dt * u; s.y += s.vy * dt * u; s.turn += s.spin * dt * (0.4f + breath); touch(s); }
+    if (!dirty.isEmpty()) repaint(dirty);
     seeds.erase(std::remove_if(seeds.begin(), seeds.end(), [](const Seed &s) { return s.t > s.life || s.x < -50 || s.y > 630 || s.y < -60; }), seeds.end());
     due += dt * breath * breath * 9.0f; if (breath < 0.02f) due = juce::jmin(due, 0.6f);
-    while (due > 1 && seeds.size() < 36) { due -= 1; Seed s; const float w0 = 2.0f + 2.4f * rnd.nextFloat(); s.x = 1292 + 78 * std::cos(w0); s.y = 92 + 74 * std::sin(w0) * (rnd.nextBool() ? 1.0f : -1.0f); s.vx = -30 - 60 * breath; s.vy = -20 + 40 * rnd.nextFloat(); s.turn = 6.28f * rnd.nextFloat(); s.spin = 1.4f * (rnd.nextFloat() - 0.5f); s.size = 0.62f + 0.38f * rnd.nextFloat(); s.t = 0; s.life = 5 + 4 * rnd.nextFloat(); s.wob = 6.28f * rnd.nextFloat(); s.pic = rnd.nextInt(12); seeds.push_back(s); }
+    while (due > 1 && seeds.size() < most) { due -= 1; Seed s; const float w0 = 2.0f + 2.4f * rnd.nextFloat(); s.x = 1292 + 78 * std::cos(w0); s.y = 92 + 74 * std::sin(w0) * (rnd.nextBool() ? 1.0f : -1.0f); s.vx = -30 - 60 * breath; s.vy = -20 + 40 * rnd.nextFloat(); s.turn = 6.28f * rnd.nextFloat(); s.spin = 1.4f * (rnd.nextFloat() - 0.5f); s.size = 0.62f + 0.38f * rnd.nextFloat(); s.t = 0; s.life = 5 + 4 * rnd.nextFloat(); s.wob = 6.28f * rnd.nextFloat(); s.pic = rnd.nextInt(12); seeds.push_back(s); }
     due = juce::jmin(due, 2.0f);
 }
 void Case::step(float dt)
@@ -199,6 +214,7 @@ void Case::draw(juce::Rectangle<int> q)
         for (int x = 0; x < q.getWidth(); x++) { const float px = (float)(x + q.getX()); while (j + 1 < n && px > (float)r.kx[(size_t)j]) j++;
             float k = r.dkey[j]; if (j > 0) { const float d = (px - (float)r.kx[(size_t)j - 1]) / soft; if (d < 1) k = r.dkey[j - 1] + (k - r.dkey[j - 1]) * (0.5f + 0.5f * d); } if (j + 1 < n) { const float d = ((float)r.kx[(size_t)j] - px) / soft; if (d < 1) k += (r.dkey[j + 1] - k) * (0.5f - 0.5f * d); }
             auto &p = at[(size_t)(i * q.getWidth() + x)]; const float o = juce::jmax(0.0f, 1 - 2 * k), c = juce::jmax(0.0f, 2 * k - 1); p.m[0] = (int16_t)(lit * o); p.m[2] = (int16_t)(lit * c); p.m[1] = (int16_t)(lit * (1 - o - c)); } }
+    for (auto &t : tiles) if (t.r.intersects(q)) t.im = {};
     juce::Image::BitmapData o(out, q.getX(), q.getY(), q.getWidth(), q.getHeight(), juce::Image::BitmapData::writeOnly);
     for (int y = 0; y < q.getHeight(); y++) {
         size_t s = (size_t)((y + q.getY()) * wd + q.getX()); uint8_t *d = o.getLinePointer(y); const uint8_t *p0 = &state[0].p[s * 3], *p1 = &state[1].p[s * 3], *p2 = &state[2].p[s * 3];
@@ -212,13 +228,17 @@ void Case::draw(juce::Rectangle<int> q)
 void Case::paint(juce::Graphics &g)
 {
     if (!out.isValid()) { g.fillAll(Colour(0xff06211f)); return; }
-    g.setImageResamplingQuality(juce::Graphics::mediumResamplingQuality); g.drawImage(out, getLocalBounds().toFloat());
-    if (seeds.empty() || !seedPic.isValid()) return;
-    juce::Graphics::ScopedSaveState keep(g); juce::Path edge; edge.addRoundedRectangle(getLocalBounds().toFloat().reduced(3), 11); g.reduceClipRegion(edge); g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.setImageResamplingQuality(juce::Graphics::mediumResamplingQuality); g.setOpacity(1.0f);
+    auto to = juce::AffineTransform::scale((float)getWidth() / (float)out.getWidth(), (float)getHeight() / (float)out.getHeight());
+    for (auto &t : tiles) if (g.clipRegionIntersects(t.r.toFloat().transformedBy(to).getSmallestIntegerContainer().expanded(1))) {
+        if (!t.im.isValid()) t.im = pics::finished(out.getClippedImage(t.r));
+        g.drawImageTransformed(t.im, juce::AffineTransform::translation((float)t.r.getX(), (float)t.r.getY()).followedBy(to)); }
+    if (seeds.empty() || !seedPic[0].isValid()) return;
+    juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(getLocalBounds().reduced(3));
     for (auto &s : seeds) {
         const float k = juce::jmin(1.0f, s.t * 4) * juce::jmin(1.0f, (s.life - s.t) * 0.8f), z = 0.64f * s.size; if (k <= 0) continue;
-        const auto im = seedPic.getClippedImage({ s.pic * 160, 0, 160, 160 }); const auto t = juce::AffineTransform::translation(-80, -80).rotated(s.turn).scaled(z);
-        g.setColour(juce::Colours::black.withAlpha(0.45f * k)); g.drawImageTransformed(im, t.translated(s.x + 7, s.y + 9), true); g.setOpacity(k); g.drawImageTransformed(im, t.translated(s.x, s.y)); }
+        const auto t = juce::AffineTransform::translation(-80, -80).rotated(s.turn).scaled(z);
+        g.setOpacity(k); g.drawImageTransformed(seedShade[s.pic], t.translated(s.x + 7, s.y + 9)); g.drawImageTransformed(seedPic[s.pic], t.translated(s.x, s.y)); }
 }
 
 Panel::Panel(PustekuchenProcessor &p) : proc(p), window(*this)
@@ -257,7 +277,7 @@ void Panel::fit(double s, double near)
 void Panel::make(Look &l, double s)
 {
     auto at = [s](int v) { return juce::jmax(1, juce::roundToInt(v * s)); }; l.px = s; auto &knob = l.knob;
-    l.back = pics::image(pics::sized("panel_jpg", at(W), at(H)));
+    l.back = pics::finished(pics::image(pics::sized("panel_jpg", at(W), at(H))));
     const int knobSize = l.knobSize = at(KNOB); knob.clear(); for (int i = 0; i < FRAMES; i++) knob.emplace_back(juce::Image::ARGB, knobSize, knobSize, true, juce::SoftwareImageType());
     const auto sheet = pics::unpack(pics::load("knobs_jpg")), mask = pics::unpack(pics::load("knobs_alpha_png")); const int q = mask.w;
     auto put = [&](const std::vector<uint8_t> &src, int from, juce::Image &to) {      /* RGBA, premultiplied, scaled */
