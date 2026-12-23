@@ -28,7 +28,7 @@
 - The layout stands twice: front.py and src/PluginEditor.cpp. `Case` mixes three pictures per key and lights the chosen instrument by `who0..2.png`; fingerings in `Case::fingers`.
 
 ## Learned
-- 1.0 scratched: one solo note was up to 11 dB over the limiter, and the limiter's gain trembled with every wave (10 % distortion). `Guard` in `dsp/room.h` follows the loudest peak of the last 40-80 ms; solo level .30 (ENSEMBLE .8, the line above the choir). A peak below 1 proves nothing: measure the level BEFORE the guard. Tests: "the guard stands still", "at full breath".
+- 1.0 scratched: one solo note was up to 11 dB over the limiter, and the limiter's gain trembled with every wave (10 % distortion). `Guard` in `dsp/room.h` follows the loudest peak of the last 40-80 ms; solo level .30 (ENSEMBLE has its own levels, the line above the choir). A peak below 1 proves nothing: measure the level BEFORE the guard. Tests: "the guard stands still", "at full breath".
 
 ## Open
 - 1.0 is out (23.12.2026: Windows, Mac, Linux, homepage card, manual, P0RT4L, Discord). Wait for reports; changes on a new branch from `main`, notes under `## Unreleased`.

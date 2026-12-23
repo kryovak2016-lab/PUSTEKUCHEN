@@ -5,7 +5,7 @@
 
 static const swtd::TipText kTips[] = {
     { "DEEP CHOIR", u8"Contrabass, bass and alto flutes together over the whole keyboard. Made for low chords. The same button again: back to your solo instrument." },
-    { "ENSEMBLE", u8"The choir below, alto flutes in the middle, a solo flute on top." },
+    { "ENSEMBLE", u8"Layers over the keyboard: the low flutes of the choir at the bottom, alto flutes in the middle, a solo flute on top for the melody. Chords up there get a flute for every key. The choir alone, everywhere: DEEP CHOIR." },
     { "THE DISPLAY", u8"The sound's name. Click it for the whole list. While you turn a knob it shows the value." },
     { "SAVE", u8"Type a name, press Enter: the sound is yours and stays through every update." },
     { "SOLO", u8"One player. Held notes are bound in one breath. Let a key go and the line returns to the one you still hold. While a choir plays: back to your solo instrument." },
