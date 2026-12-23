@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+## 1.3
 - Chords breathe freely: the protection against peaks no longer squeezes them, in POLY, DEEP CHOIR and ENSEMBLE, also with a lot of room
 - Chord sounds are quieter for it; turn VOLUME up if you want them louder
 
