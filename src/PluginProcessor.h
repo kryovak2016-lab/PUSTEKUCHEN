@@ -60,7 +60,8 @@ public:
     void setStateInformation(const void *, int) override;
     juce::RangedAudioParameter *param(int p) const { return params[p]; }
     float value(int p) const { return raw[p]->load(); }
-    float blowing() const { return breathShown.load(); }
+    float breathOf(int i) const { return breathShown[i].load(); }       /* for the picture: how hard each of the eight is blown */
+    int fingered(int i) const { return noteShown[i].load(); }           /* and the note its fingers hold, -1: none */
     juce::String userName() const { const juce::ScopedLock l(nameLock); return user; }
     void setUserName(const juce::String &n) { const juce::ScopedLock l(nameLock); user = n; }
     double uiScale = 0.0;
@@ -77,7 +78,7 @@ private:
     Down held[32]; int nheld = 0; bool pedal = false, waits[128] {}, isDown[128] {}; int soloNote = -1, instNow = 0; bool polyNow = false;
     float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, swell = 0, exprNow = 1, ease = 1; int untilControls = 0;
     juce::RangedAudioParameter *params[pkp::NPARAM] {}; std::atomic<float> *raw[pkp::NPARAM] {};
-    std::atomic<float> breathShown { 0 };
+    std::atomic<float> breathShown[8] {}; std::atomic<int> noteShown[8];
     juce::CriticalSection nameLock; juce::String user; std::vector<float> L, R;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PustekuchenProcessor)
 };

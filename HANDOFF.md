@@ -1,7 +1,7 @@
 # HANDOFF - PUSTEKUCHEN (woodwinds, all computed, no samples)
 
 ## State
-- Plugin (VST3/AU/LV2/Standalone, code Pstk) runs; panel is a LISTENING VERSION only (NACHTEULE's knobs), PR with `test` + `hold`.
+- Plugin (VST3/AU/LV2/Standalone, code Pstk) runs; with its own panel: an open case of eight 3D woodwinds whose keys follow the fingering, a dandelion that loses seeds to the breath, a grenadilla deck. PR #1 with `test` + `hold`.
 - 10 instruments: 5 flutes (concert .. contrabass), oboe, cor anglais, bassoon, DEEP CHOIR, ENSEMBLE. SOLO binds and slides, POLY plays chords.
 - Start values: bass flute, solo, slide .6. MPE on: bend 48 semitones, pressure = breath and speed of the slide.
 
@@ -16,7 +16,11 @@
 - `src/PluginProcessor.cpp`: who plays which key (`play`), MIDI, breath, common level. `src/PluginEditor.cpp`: panel.
 - Test: `cmake -B build-tools -DPK_TOOLS=ON`, target `pk_test [picture dir]`: start values, tuning at 44.1/48/96 kHz, slides, MPE, wild playing, state.
 
+## Panel
+- `tools/design/winds.py` (open|half|closed|ids|seeds|map), `front.py` (panel|knob), then `assets.py RENDERDIR ../../res/gui` (also writes `src/Keys.h`). `pip install bpy scipy`, about 60 minutes on two cores (100 %, 72 samples; knob 40).
+- The layout stands twice: front.py and src/PluginEditor.cpp. `Case` mixes three pictures per key and lights the chosen instrument by `who0..2.png`; fingerings in `Case::fingers`.
+
 ## Open
 - Feedback on the listening version; which low flutes stay; amount of air.
-- Then: photorealistic panel, 3 SIGNATURE presets, help/tooltips, Ko-fi, welcome card, manual, icon, homepage card, release 1.0 (`[major]`).
+- The panel waits for the go-ahead. Then: 3 SIGNATURE presets, welcome card, full manual, icon, section zoom, homepage card, release 1.0 (`[major]`).
 - Not checked: a real MPE keyboard, a DAW, Mac.

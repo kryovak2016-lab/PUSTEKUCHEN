@@ -1,6 +1,7 @@
 /* the plugin without a DAW: start values, every sound speaks and falls silent, slides, MPE, wild playing, the state; the panel as a picture */
 #include "../src/PluginEditor.h"
 #include "../src/UserPresets.h"
+#include "../src/TipsText.h"
 #include <iostream>
 int main(int argc, char **argv)
 {
@@ -25,6 +26,23 @@ int main(int argc, char **argv)
     { const float a = (run(1, one({ on(57, .35f) })), run(.6, {})), b = (run(1, one({ juce::MidiMessage::channelPressureChange(1, 120) })), run(.6, {})); ok(b > a * 1.8f, "pressure swells: " + juce::String(a, 2) + " -> " + juce::String(b, 2)); run(1, one({ off(57), juce::MidiMessage::channelPressureChange(1, 0) })); }
     { juce::Random r(5); float k = 0; double worst = 0; for (int prog = 0; prog < 4; prog++) { p.setCurrentProgram(prog); juce::MidiBuffer m; const int N = 48000 * 6; for (int i = 0; i < 160; i++) { const int n = 28 + r.nextInt(58), t = r.nextInt(N - 12000); m.addEvent(on(n, .1f + .9f * r.nextFloat()), t); m.addEvent(off(n), t + 200 + r.nextInt(11000)); } juce::AudioBuffer<float> big(2, 256); auto it = m.cbegin(); const double t0 = juce::Time::getMillisecondCounterHiRes(); for (int s = 0; s < N; s += 256) { juce::MidiBuffer c; c.addEvents(m, s, 256, -s); p.processBlock(big, c); k = juce::jmax(k, big.getMagnitude(0, 256)); } worst = juce::jmax(worst, (juce::Time::getMillisecondCounterHiRes() - t0) / 60); juce::ignoreUnused(it); run(9, {}); const float q = run(.1, {}); const float q2 = (run(8, {}), run(.1, {})); ok(q < 2e-4f && q2 < 1e-5f, "nothing hangs after wild playing, program " + juce::String(prog) + " (" + juce::String(q, 6) + ", " + juce::String(q2, 6) + ")"); } ok(k < .999f, "wild playing, peak " + juce::String(k, 2)); std::cout << "     cpu, wild: " << worst << " % of one core\n"; }
     { p.setCurrentProgram(1); juce::MemoryBlock b; p.getStateInformation(b); p.setCurrentProgram(0); p.setStateInformation(b.getData(), (int)b.getSize()); ok(p.program == 1 && juce::roundToInt(p.value(pkp::INST)) == pkp::CHOIR, "the state comes back"); p.setCurrentProgram(0); }
-    std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor()); e->setSize(1650, 840); p.param(0)->sendValueChangedMessageToListeners(p.param(0)->getValue()); const auto im = e->createComponentSnapshot(e->getLocalBounds()); const juce::File dir = juce::File::getCurrentWorkingDirectory().getChildFile(argc > 1 ? argv[1] : "shots"); dir.createDirectory(); juce::File f(dir.getChildFile("panel.png")); f.deleteFile(); { juce::FileOutputStream o(f); juce::PNGImageFormat().writeImageToStream(im, o); } e.reset();
+    /* ---- the picture */
+    std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor()); auto &ed = dynamic_cast<PustekuchenEditor &>(*e); auto &pa = ed.panel; ok(e->getWidth() <= 1500, "the first window is not larger than 100 %");
+    const juce::File dir = juce::File::getCurrentWorkingDirectory().getChildFile(argc > 1 ? argv[1] : "shots"); dir.createDirectory();
+    auto shot = [&](const juce::String &name) { juce::Image im = e->createComponentSnapshot(e->getLocalBounds(), true, 1.0f); juce::File f(dir.getChildFile(name + ".png")); f.deleteFile(); juce::FileOutputStream o(f); juce::PNGImageFormat().writeImageToStream(im, o); return im; };
+    double spent = 0; int frames = 0; auto play = [&](juce::MidiBuffer m, double s) { juce::AudioBuffer<float> b(2, 800); for (int i = 0; i < s * 60; i++) { p.processBlock(b, m); m.clear(); const double t0 = juce::Time::getMillisecondCounterHiRes(); pa.tick(1.0f / 60); spent += juce::Time::getMillisecondCounterHiRes() - t0; frames++; } };
+    for (int i = 0; i < pkp::NPARAM; i++) { bool has = i == pkp::INST; for (auto *c : pa.controls) has |= c->param == i; for (auto *c : pa.pearls) has |= c->param == i; ok(has, juce::String("a control for ") + pkp::DEF[i].id); }
+    for (auto *a : pa.controls) { const float c = (float)a->getWidth() * .5f - 7, r = 43; for (auto q : { juce::Point<float>(c - r, c), { c + r, c }, { c, c - r }, { c, c + r } }) ok(pa.getComponentAt(a->getPosition() + q.toInt()) == a, "edge of a knob"); bool has = false; for (auto &t : kTips) has |= juce::String(pkp::DEF[a->param].name) == t.key; ok(has, "its tooltip"); }
+    for (auto *a : pa.pearls) for (auto *b : pa.pearls) if (a != b) ok(!a->getBounds().intersects(b->getBounds()), "pearls apart");
+    { const double t0 = juce::Time::getMillisecondCounterHiRes(); e->setSize(1500, 960); ed.sharp(); std::cout << "     pictures made in " << juce::Time::getMillisecondCounterHiRes() - t0 << " ms\n"; }
+    play({}, 2); const auto rest = shot("panel");
+    for (auto q : { std::pair<int, juce::Point<int>>(0, { 700, 32 }), { 2, { 700, 155 } }, { 4, { 300, 325 } }, { 5, { 1100, 385 } }, { 6, { 1300, 440 } }, { 7, { 1150, 535 } } }) ok(pa.window.who(q.second) == q.first, juce::String("a click finds ") + pkp::instName(q.first) + " (" + juce::String(pa.window.who(q.second)) + ")");
+    spent = 0; frames = 0; play(one({ on(43, .95f) }), 3); shot("play"); std::cout << "     picture, playing: " << spent / frames << " ms a frame, " << pa.window.flying() << " seeds\n"; ok(pa.window.flying() > 3, "the dandelion flies");
+    play(one({ off(43) }), 12); const auto end = shot("end"); { int d = 0; for (int y = 50; y < 610; y += 3) for (int x = 60; x < 1440; x += 3) d += std::abs(rest.getPixelAt(x, y).getBrightness() - end.getPixelAt(x, y).getBrightness()) > .02f; ok(d == 0, "the picture is back at rest (" + juce::String(d) + ")"); }
+    p.setCurrentProgram(1); play({}, .6); { juce::MidiBuffer m; for (int n : { 26, 38, 50, 57, 65, 74 }) m.addEvent(on(n, .8f), 0); play(m, 3); } shot("choir"); play(one({ juce::MidiMessage::allNotesOff(1) }), 2);
+    pa.choose(pkp::CHOIR); ok(juce::roundToInt(p.value(pkp::INST)) == 2, "the same pearl again: back to the solo instrument"); pa.choose(7); play(one({ on(41, .8f) }), 1.5); shot("bassoon"); play(one({ off(41) }), 8); p.setCurrentProgram(0); pa.askName(); play({}, 1.5); shot("name");
+    pa.mouseDown(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), { 700.0f, 950.0f }, {}, 0, 0, 0, 0, 0, &pa, &pa, {}, { 700.0f, 950.0f }, {}, 1, false)); p.setUserName("MY RAINY SUNDAY BALLAD 2"); play({}, .1);
+    for (int w : { 750, 2250 }) { e->setSize(w, w * 960 / 1500); ed.sharp(); play({}, .1); shot("w" + juce::String(w)); }
+    e.reset();
     std::cout << (bad ? "FAILED " : "all fine ") << bad << "\n"; return bad ? 1 : 0;
 }

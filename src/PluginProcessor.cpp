@@ -29,6 +29,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PustekuchenProcessor::layout
 PustekuchenProcessor::PustekuchenProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)), apvts(*this, nullptr, "PUSTEKUCHEN", layout())
 {
+    for (auto &n : noteShown) n = -1;
     for (int p = 0; p < NPARAM; p++) { params[p] = apvts.getParameter(DEF[p].id); raw[p] = apvts.getRawParameterValue(DEF[p].id); }
 }
 bool PustekuchenProcessor::isBusesLayoutSupported(const BusesLayout &l) const { auto o = l.getMainOutputChannelSet(); return o == juce::AudioChannelSet::mono() || o == juce::AudioChannelSet::stereo(); }
@@ -112,7 +113,12 @@ void PustekuchenProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::Mid
     for (const auto meta : midi) { const int at = juce::jlimit(0, n, meta.samplePosition); if (at > pos) { out(pos, at); pos = at; } const auto m = meta.getMessage(); if (!midiLearn.handle(m, *this, value(MPE) > .5f && m.getChannel() > 1)) handle(m); }
     if (pos < n) out(pos, n);
     for (int ch = 2; ch < buf.getNumChannels(); ch++) buf.clear(ch, 0, n);
-    float e = 0; for (auto *q : { &solo, &group }) for (auto &p : q->v) if (p.on) e = juce::jmax(e, p.env * p.curDyn); for (auto &p : choir.v) if (p.on) e = juce::jmax(e, p.env * juce::jmin(1.f, .6f * choir.expr)); breathShown = e;
+    float e[8] {}; int note[8]; uint32_t age[8] {}; std::fill(std::begin(note), std::end(note), -1);
+    auto see = [&](int in, int key, bool gate, uint32_t when, float b) { e[in] = juce::jmax(e[in], juce::jlimit(0.f, 1.f, b)); if (gate && (note[in] < 0 || when >= age[in])) { note[in] = key; age[in] = when; } };
+    for (auto *q : { &group, &solo }) for (auto &p : q->v) if (p.on) see(p.in, p.key, p.gate, p.age, p.env * p.curDyn);
+    static constexpr int of[] = { al::A_FLUTE, al::A_ALTO, al::A_BASS, al::A_CONTRA, al::A_OBOE, al::A_COR };
+    for (auto &p : choir.v) if (p.on) see(of[p.inst], p.key, p.gate, p.age, p.env * .55f * choir.expr);
+    for (int i = 0; i < 8; i++) { breathShown[i] = e[i]; noteShown[i] = note[i]; }
 }
 void PustekuchenProcessor::setCurrentProgram(int i)
 {
