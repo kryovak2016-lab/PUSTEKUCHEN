@@ -16,12 +16,13 @@ struct Settings {
 struct Player {
     Wind w; Rng r;
     bool on = false, gate = false; int key = 60, inst = 0; float vel = .8f, breath = 0, env = 0, t = 0, tRel = 0, vph = 0, slow = 0, slowTo = 0, fast = 0, drift = 0, pan = 0, late = 0, det = 0, hz = 0, leg = 0, lvl = 0, lvlS = 0, tone1 = 0, tone2 = 0, wa = .3f;
-    int tick = 0; uint32_t age = 0;
+    int tick = 0, ch = 1; uint32_t age = 0;
 };
 struct Engine {
-    Settings s; Player v[NV]; Reverb rev; float sr = 48000; uint32_t clock = 0; float expr = 1; int still = 0; bool clean = false;
+    Settings s; Player v[NV]; Reverb rev; float sr = 48000; uint32_t clock = 0; float expr = 1; float blown[17], bend[17]{}, bendAll = 0; /* breath and bend of each finger (MPE channels 2-16) */ int still = 0; bool clean = false;
     int c = 0; float dL[96]{}, dR[96]{}, h[47]; int dw = 0; float lim = 1, limT = 1; std::vector<float> la[2]; int lp = 0;
     void prepare(float rate) {
+        for (float &x : blown) x = 1;
         sr = rate; for (int i = 0; i < NV; ++i) { v[i].w.init(sr * 2); v[i].r.s = 0x51ed27u * (uint32_t)(i + 1); v[i].w.rng.s = 0x9e3779u * (uint32_t)(i + 3); }
         la[0].assign((size_t)(sr * .003f), 0.f); la[1] = la[0]; rev.init(sr); float sum = 0;
         for (int k = 0; k < 47; ++k) { float t = k - 23.f, q = t == 0 ? 1 : std::sin(PI * .5f * t) / (PI * .5f * t); h[k] = q * (.42f + .5f * std::cos(PI * t / 23.f) + .08f * std::cos(TAU * t / 23.f)); sum += h[k]; }
@@ -32,7 +33,7 @@ struct Engine {
         const float *a = TUNE[in][k], *e = TUNE[in][k + 1];
         return (a[b] + g * (a[b + 1] - a[b])) * (1 - f) + (e[b] + g * (e[b + 1] - e[b])) * f; }
     float loud(int in, float key) const { key = clampf(key - 24, 0, 71.999f); int k = (int)key; float f = key - k; float a = LOUD[in][k], b = LOUD[in][k + 1]; return a + f * (b - a); }
-    void noteOn(int key, float vel, int inst = -1) {
+    void noteOn(int key, float vel, int inst = -1, int ch = 1) {
         if (inst < 0) inst = s.inst; ++clock;
         if (s.mono) for (auto &p : v) if (p.on && p.gate && p.inst == inst) {   /* bound: the breath goes on, the fingers move */
             p.key = key; p.leg = 1; p.w.key(.8f * s.keys); p.vel = .6f * p.vel + .4f * vel; return; }
@@ -40,13 +41,13 @@ struct Engine {
             Player *p = nullptr; for (auto &q : v) if (!q.on) { p = &q; break; }
             if (!p) { p = &v[0]; for (auto &q : v) if ((q.gate ? 1e9f : 0) + (float)q.age < (p->gate ? 1e9f : 0) + (float)p->age) p = &q; }
             float pan = (float)((clock * 5 + n * 3) % 7) / 6 * 2 - 1;
-            p->w.clear(); p->on = p->gate = true; p->key = key; p->inst = inst; p->vel = vel; p->t = 0; p->tRel = 0; p->env = 0; p->leg = 0; p->age = clock; p->tick = 0;
+            p->w.clear(); p->ch = ch; p->on = p->gate = true; p->key = key; p->inst = inst; p->vel = vel; p->t = 0; p->tRel = 0; p->env = 0; p->leg = 0; p->age = clock; p->tick = 0;
             p->pan = pan * s.spread * .8f; p->late = n ? .012f + .03f * std::fabs(p->r.bi()) : 0; p->det = s.players > 1 ? p->r.bi() * 5 : 0; p->vph = p->r.bi() * .5f + .5f; p->tone1 = p->tone2 = 0;
             p->w.t = TONES[inst]; p->w.key(1.6f * s.keys); step(*p, true);
         } }
     void noteOff(int key, int inst = -1) { for (auto &p : v) if (p.on && p.gate && p.key == key && (inst < 0 || p.inst == inst)) { p.gate = false; p.tRel = 0; } }
     void step(Player &p, bool first) {
-        const float dt = CR / (sr * 2); const bool reed = p.w.t.reed; float f = mtof((float)p.key);
+        const float dt = CR / (sr * 2); const bool reed = p.w.t.reed; const float key = clampf((float)p.key + bendAll + (p.ch > 1 ? bend[p.ch] : 0.f), 24, 96); float f = mtof(key);
         if (p.late > 0) { p.late -= dt; if (p.late > 0) return; }
         p.t += dt;
         /* breath: low notes need longer to speak; a soft start swells, a tongued one bursts */
@@ -60,13 +61,13 @@ struct Engine {
         p.vph += dt * s.vibHz * (1 + .07f * p.slow + (p.age % 5) * .012f); p.vph -= std::floor(p.vph);
         float vb = std::sin(TAU * p.vph) * s.vib * vin * (1 + .3f * p.slow);
         p.leg *= std::exp(-dt / .022f);
-        float d = clampf((s.dyn >= 0 ? s.dyn : p.vel) * expr, 0, 1);
+        float d = clampf((s.dyn >= 0 ? s.dyn : p.vel) * (p.ch > 1 ? blown[p.ch] : expr), 0, 1);
         float dd = clampf(d * .92f + .11f * vb + s.life * (.045f * p.slow + .012f * p.fast) + .10f * s.tongue * p.vel * std::exp(-p.t / (.03f * slowKey)), 0, 1);
         float full = press(p.inst, dd), br = full * p.env * (1 - .22f * p.leg);
         /* pitch: right in the middle, with a player's few cents around it */
         float cents = p.det + s.life * (2.2f * p.slow + .8f * clampf(p.drift, -2, 2)) + (reed ? 7 : 9) * vb - 14 * std::exp(-p.t / (.028f * slowKey)) * (1 - .5f * p.vel);
         float hz = f * std::exp2(cents / 1200);
-        p.w.control(hz, std::max(br, .001f), 0, tune(p.inst, (float)p.key, dd), first);
+        p.w.control(hz, std::max(br, .001f), 0, tune(p.inst, key, dd), first);
         if (first) { p.w.P = 0; p.lvlS = 0; }
         /* the first push: the player drives the big tubes harder until they speak */
         if (!reed) { float kick = std::exp(-p.t / (.10f * slowKey)); p.w.g[K_DRIVE] *= 1 + (.5f + .75f * slowKey) * kick; p.w.g[K_REFL] += (.985f - p.w.g[K_REFL]) * .8f * kick; }
@@ -74,7 +75,7 @@ struct Engine {
         p.w.g[K_AIR] *= .25f + 1.5f * s.air; p.w.g[K_TURB] *= .4f + 1.2f * s.air;
         /* played softly the tone turns round and dark, not just quieter */
         { float hz1 = std::max(1.6f * f, (9500 - 6000 * s.warm) * (.16f + .84f * d * d)); if (reed) hz1 = std::max(hz1, 2600.f); p.wa += (Wind::a1p(hz1, sr * 2) - p.wa) * (first ? 1 : .1f); }
-        p.lvl = .17f / std::max(.02f, loud(p.inst, (float)p.key)) * (.22f + .78f * d) * (1 + .10f * vb) * (p.gate ? 1 : 1);
+        p.lvl = .17f / std::max(.02f, loud(p.inst, key)) * (.22f + .78f * d) * (1 + .10f * vb) * (p.gate ? 1 : 1);
         if (!p.gate && p.tRel > .5f + 60 / f) { p.on = false; }
     }
     void render(float *L, float *R, int n) {

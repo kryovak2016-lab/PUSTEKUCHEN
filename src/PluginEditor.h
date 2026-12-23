@@ -79,7 +79,7 @@ public:
     void step(int dir);
     void askName();
     juce::String at(juce::Point<int>) const;
-    juce::String soundName() const { const auto u = proc.userName(); return u.isNotEmpty() ? u : proc.getProgramName(proc.program); }
+    juce::String soundName() const { const int in = juce::roundToInt(proc.value(pkp::INST)); if (in != proc.soundInst) return pkp::instName(in); const auto u = proc.userName(); return u.isNotEmpty() ? u : proc.getProgramName(proc.program); }
     void fit(double scale, double near = 0);     /* near: the size under a section zoom, 0: none */
     static std::vector<szoom::Section> sections();
     void show(int p); void say(const juce::String &t, double ms = 1300);

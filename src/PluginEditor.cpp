@@ -15,7 +15,7 @@ const Colour AMBER(0xffffcf5c), INK(0xffffe09a);      /* one light for everythin
 constexpr int YK = 818, FRAMES = 96, KNOB = 140;
 constexpr int rowK[10] = { SLIDE, AIR, LIFE, INHALE, VIB, RATE, WARM, ROOM, SIZE, VOL };
 int col(int i) { return juce::roundToInt(50 + 1400.0 / 12 * (i + 0.5)); }
-const juce::Rectangle<int> WINDOW(50, 44, 1400, 576), DISPLAY(1139, 641, 302, 32), PREV(1139, 641, 34, 32), NEXT(1407, 641, 34, 32), SAVE(1357, 641, 50, 32), NAME(1173, 641, 184, 32);
+const juce::Rectangle<int> WINDOW(50, 44, 1400, 576), DISPLAY(1139, 645, 302, 32), PREV(1139, 645, 34, 32), NEXT(1407, 645, 34, 32), SAVE(1357, 645, 50, 32), NAME(1173, 645, 184, 32);
 /* a square picture made for the screen's pixels, put exactly on them (while the window is being resized it only stretches) */
 void exact(juce::Graphics &g, const juce::Image &im, const juce::Component &c)
 {
@@ -85,15 +85,22 @@ void Control::mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDet
 
 
 Pearl::Pearl(Panel &p, int pr, int v, juce::Point<int> at, juce::Rectangle<int> area) : param(pr), value(v), panel(p), centre(at) { setBounds(area); setMouseCursor(juce::MouseCursor::PointingHandCursor); setTitle(shownAs(pr, (float)v)); }
-bool Pearl::on() const { return juce::roundToInt(panel.proc.value(param)) == value; }
+/* the groups are many players: POLY is lit, SOLO is the way back to one */
+bool Pearl::on() const { if (param == MODE && juce::roundToInt(panel.proc.value(INST)) >= CHOIR) return value == 1; return juce::roundToInt(panel.proc.value(param)) == value; }
 void Pearl::tick(float dt) { const float to = on() ? 1.0f : 0.0f; glow = glow < 0 ? to : glow + (to - glow) * juce::jmin(1.0f, dt * 16); if (std::abs(glow - to) < 0.01f) glow = to; if (std::abs(glow - shown) > 0.004f || panel.proc.midiLearn.isLearning(panel.proc.param(param)->getParameterIndex())) repaint(); }
 void Pearl::paint(juce::Graphics &g)
 {
     shown = glow; const auto c = (centre - getPosition()).toFloat(); const float k = juce::jmax(0.0f, glow);
     auto disc = [&](float r, juce::ColourGradient q) { g.setGradientFill(q); g.fillEllipse(c.x - r, c.y - r, 2 * r, 2 * r); };
     if (k < 1) { g.setColour(Colour(0xff0b1514).withAlpha(0.42f * (1 - k))); g.fillEllipse(c.x - 14.2f, c.y - 14.2f, 28.4f, 28.4f); }       /* unlit: the pearl rests in its own shade */
+    {   /* traces of use, every pearl its own: a dull spot from the finger, a hair-thin scratch or two, grease at the rim */
+        juce::Random r(param * 131 + value * 977 + 5); const float a = r.nextFloat() * 6.28f, d = 2 + 5 * r.nextFloat(), m = 7 + 5 * r.nextFloat(); juce::Graphics::ScopedSaveState keep(g); juce::Path round; round.addEllipse(c.x - 13.6f, c.y - 13.6f, 27.2f, 27.2f); g.reduceClipRegion(round);
+        const juce::Point<float> q(c.x + d * std::cos(a), c.y + d * std::sin(a)); g.setGradientFill(juce::ColourGradient(Colour(0xff4a4034).withAlpha(0.16f + 0.12f * r.nextFloat()), q.x, q.y, Colour(0x004a4034), q.x + m, q.y, true)); g.fillEllipse(q.x - m, q.y - m, 2 * m, 2 * m);
+        for (int i = 2 + r.nextInt(3); i > 0; i--) { const float b = r.nextFloat() * 6.28f, e = 10 * r.nextFloat(), w = r.nextFloat() * 6.28f, l = 4 + 9 * r.nextFloat(), x = c.x + e * std::cos(b), y = c.y + e * std::sin(b); g.setColour((r.nextInt(2) ? juce::Colours::white : juce::Colours::black).withAlpha(0.14f + 0.14f * r.nextFloat())); g.drawLine(x, y, x + l * std::cos(w), y + l * std::sin(w), 0.5f); }
+        const float t = r.nextFloat() * 6.28f; juce::Path rim; rim.addCentredArc(c.x, c.y, 13, 13, 0, t, t + 1.2f + 1.5f * r.nextFloat(), true); g.setColour(Colour(0xff1d1812).withAlpha(0.20f + 0.15f * r.nextFloat())); g.strokePath(rim, juce::PathStrokeType(1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
     if (k > 0) {
-        juce::ColourGradient halo(AMBER.withAlpha(0.40f * k), c.x, c.y, AMBER.withAlpha(0.0f), c.x + 30, c.y, true); halo.addColour(0.50, AMBER.withAlpha(0.30f * k)); halo.addColour(0.74, AMBER.withAlpha(0.08f * k)); disc(30, halo);
+        juce::ColourGradient halo(AMBER.withAlpha(0.40f * k), c.x, c.y, AMBER.withAlpha(0.0f), c.x + 27, c.y, true); halo.addColour(0.50, AMBER.withAlpha(0.30f * k)); halo.addColour(0.74, AMBER.withAlpha(0.08f * k)); disc(27, halo);
         juce::ColourGradient in(Colour(0xfffff6da).withAlpha(0.96f * k), c.x, c.y, Colour(0xffe79a24).withAlpha(0.80f * k), c.x + 14.4f, c.y, true); in.addColour(0.45, Colour(0xffffe08a).withAlpha(0.92f * k)); disc(14.4f, in); }
     if (panel.proc.midiLearn.isLearning(panel.proc.param(param)->getParameterIndex())) { g.setColour(AMBER); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(2), 6, 2); }
 }
@@ -101,6 +108,7 @@ void Pearl::mouseDown(const juce::MouseEvent &e)
 {
     auto *p = panel.proc.param(param); if (e.mods.isPopupMenu()) { swtd::MidiLearn::showMenuFor(*this, p); return; }
     if (param == INST) { panel.choose(value); return; }
+    if (param == MODE && juce::roundToInt(panel.proc.value(INST)) >= CHOIR) { if (value == 1) { panel.say("MODE   POLY"); return; } panel.choose(juce::roundToInt(panel.proc.value(INST))); }
     const float to = p->convertTo0to1((float)(param == MPE ? (on() ? 0 : 1) : value)); if (std::abs(to - p->getValue()) > 1e-6f) { swtd::gestureTouch(this, p); p->setValueNotifyingHost(to); }
     panel.say(juce::String(DEF[param].name) + "   " + shownAs(param, panel.proc.value(param)));
 }
@@ -220,9 +228,9 @@ Panel::Panel(PustekuchenProcessor &p) : proc(p), window(*this)
     window.setBounds(WINDOW); addAndMakeVisible(window);
     auto pearl = [&](int pr, int v, juce::Point<int> at, juce::Rectangle<int> r) { addAndMakeVisible(pearls.add(new Pearl(*this, pr, v, at, r))); };
     pearl(MODE, 0, { col(0) - 28, 790 }, { 50, 763, 98, 54 }); pearl(MODE, 1, { col(0) - 28, 846 }, { 50, 819, 98, 54 }); pearl(MPE, 1, { col(11), YK }, { col(11) - 40, 778, 80, 80 });
-    pearl(INST, CHOIR, { 372, 657 }, { 340, 637, 150, 57 }); pearl(INST, ENSEMBLE, { 1070, 657 }, { 962, 637, 140, 57 });
+    pearl(INST, CHOIR, { 372, 661 }, { 340, 629, 150, 64 }); pearl(INST, ENSEMBLE, { 1070, 661 }, { 962, 629, 140, 64 });
     for (int i = 0; i < 10; i++) { auto *c = controls.add(new Control(*this, rowK[i])); c->setBounds(col(i + 1) + 7 - KNOB / 2, YK + 7 - KNOB / 2, KNOB, KNOB); addAndMakeVisible(c); }
-    help.withManual(kManual, "PUSTEKUCHEN"); help.setBounds(244, 643, 28, 28); addAndMakeVisible(help); kofi.setBounds(280, 643, 28, 28); addAndMakeVisible(kofi);
+    help.withManual(kManual, "PUSTEKUCHEN"); help.setBounds(244, 647, 28, 28); addAndMakeVisible(help); kofi.setBounds(280, 647, 28, 28); addAndMakeVisible(kofi);
     tag = pics::load("swtdr34mztag_png");
     entry.setBounds(NAME.reduced(2, 2)); entry.setFont(juce::Font(juce::FontOptions(face)).withHeight(20)); entry.setJustification(juce::Justification::centred); entry.setInputRestrictions(24); entry.setSelectAllWhenFocused(true); entry.setTextToShowWhenEmpty("NAME", AMBER.withAlpha(0.4f));
     entry.setColour(juce::TextEditor::backgroundColourId, Colour(0xff17130a)); entry.setColour(juce::TextEditor::outlineColourId, AMBER.withAlpha(0.5f)); entry.setColour(juce::TextEditor::focusedOutlineColourId, AMBER); entry.setColour(juce::TextEditor::textColourId, INK); entry.setColour(juce::TextEditor::highlightColourId, AMBER.withAlpha(0.35f)); entry.setColour(juce::TextEditor::highlightedTextColourId, juce::Colours::white);
@@ -266,10 +274,10 @@ void Panel::make(Look &l, double s)
 void Panel::paint(juce::Graphics &g)
 {
     if (const auto &back = look().back; back.isValid()) g.drawImage(back, getLocalBounds().toFloat()); else g.fillAll(Colour(0xff0b0a0a));
-    { const juce::Rectangle<float> m(71, 641, 242, 32); g.setGradientFill(juce::ColourGradient(Colour(0xff131211), m.getCentreX(), m.getCentreY(), Colour(0xff080808), m.getX(), m.getY(), true)); g.fillRoundedRectangle(m, 4); }
-    if (tag.isValid()) { g.setOpacity(0.86f); g.drawImage(tag, juce::Rectangle<float>(80, 645, 156, 24), juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
+    { const juce::Rectangle<float> m(71, 645, 242, 32); g.setGradientFill(juce::ColourGradient(Colour(0xff131211), m.getCentreX(), m.getCentreY(), Colour(0xff080808), m.getX(), m.getY(), true)); g.fillRoundedRectangle(m, 4); }
+    if (tag.isValid()) { g.setOpacity(0.86f); g.drawImage(tag, juce::Rectangle<float>(80, 649, 156, 24), juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
     const auto r = DISPLAY.toFloat(); g.setGradientFill(juce::ColourGradient(Colour(0xff151107), r.getCentreX(), r.getCentreY(), Colour(0xff080604), r.getX(), r.getY(), true)); g.fillRoundedRectangle(r, 4);
-    const juce::String t = shown >= 0 ? juce::String(DEF[shown].name) + "   " + shownAs(shown, proc.value(shown)) : note.isNotEmpty() ? note : soundName();
+    const juce::String t = shown >= 0 ? juce::String(shown == VIB ? "DEPTH" : shown == ROOM ? "MIX" : DEF[shown].name) + "   " + shownAs(shown, proc.value(shown)) : note.isNotEmpty() ? note : soundName();
     { auto f = juce::Font(juce::FontOptions(face)).withHeight(21).withExtraKerningFactor(0.06f); const float w = juce::GlyphArrangement::getStringWidth(f, t), room = (float)NAME.getWidth() - 8; if (w > room) f = f.withHeight(juce::jmax(12.0f, 21 * room / w)); g.setFont(f); }
     for (int i = 0; i < 8; i++) { const float a = (float)i * juce::MathConstants<float>::pi / 4; g.setColour(AMBER.withAlpha(0.055f)); g.drawText(t, NAME.toFloat().translated(2.2f * std::cos(a), 2.2f * std::sin(a)), juce::Justification::centred, false); }
     g.setColour(INK); g.drawText(t, NAME, juce::Justification::centred, false);

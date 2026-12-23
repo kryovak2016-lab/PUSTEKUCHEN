@@ -2,6 +2,7 @@
 
 ## State
 - Plugin (VST3/AU/LV2/Standalone, code Pstk) runs; with its own panel: an open case of eight 3D woodwinds whose keys follow the fingering, a dandelion that loses seeds to the breath, a grenadilla deck. PR #1 with `test` + `hold`.
+- While a group plays, POLY is lit and SOLO leads back to the solo instrument; DEEP CHOIR has no slide and no inhale, but bend and pressure for every finger. The display names the instrument when it is not the loaded sound's own (`soundInst`).
 - 10 instruments: 5 flutes (concert .. contrabass), oboe, cor anglais, bassoon, DEEP CHOIR, ENSEMBLE. SOLO binds and slides, POLY plays chords.
 - Start values: bass flute, solo, slide .6. MPE on: bend 48 semitones, pressure = breath and speed of the slide.
 
@@ -21,10 +22,12 @@
 - Section zoom: `src/SectionZoom.h` (the usual one, at most 2.4 times), `Panel::sections`; the front is made a second time, larger, while zoomed (`Panel::fit`, `Look`).
 - Tooltips and manual text are generated: homepage `tools/manuals/content.py`, then `tips.py` and `mantext.py`. Do not edit `TipsText.h` / `ManualText.h`.
 - `tools/design/winds.py` (open|half|closed|ids|seeds|map), `front.py` (panel|knob), then `assets.py RENDERDIR ../../res/gui` (also writes `src/Keys.h`). `pip install bpy scipy`, about 60 minutes on two cores (100 %, 72 samples; knob 40).
+- A part of the front alone: `front.py OUT 100 72 panel X Y W H NAME`, pasted into `panel.jpg` (a minute instead of an hour).
 - The layout stands twice: front.py and src/PluginEditor.cpp. `Case` mixes three pictures per key and lights the chosen instrument by `who0..2.png`; fingerings in `Case::fingers`.
 
 ## Open
-- Feedback on test version 3 (sound: slide under the fingers, amount of air, life of the reeds, which low flutes stay).
-- NEXT, after the okay: independent check, remove `test` (the full build, Mac too), then `hold`: release 1.0. The sounds DEEP CHOIR, ENSEMBLE and BASSOON are the three SIGNATURE sounds.
+- NOT to be released before a clear "raus": PR #1 stays a draft with `hold`.
+- Feedback on test version 4 (sound: slide under the fingers, amount of air, life of the reeds, which low flutes stay).
+- The independent check is done and its findings are fixed; Mac, Windows and Linux build. Then: ready, take `hold` off, release 1.0. The sounds DEEP CHOIR, ENSEMBLE and BASSOON are the three SIGNATURE sounds.
 - Homepage: branch `pustekuchen-1.0` there holds the card and the manual; merge it with the release and run `gen_index.py`. Discord follows by itself.
 - Not checked: a real MPE keyboard, a DAW, Mac.

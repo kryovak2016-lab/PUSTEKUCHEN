@@ -25,12 +25,12 @@ inline juce::String save(PustekuchenProcessor &p, juce::String name, const juce:
     juce::XmlElement x("PUSTEKUCHEN"); x.setAttribute("format", 1);
     for (int i = 0; i < pkp::NPARAM; i++) if (pkp::ofTheSound(i)) x.setAttribute(pkp::DEF[i].id, (double)p.value(i));
     if (!folder().createDirectory() || !x.writeTo(file(n))) return {};
-    p.setUserName(n); return n;
+    p.setUserName(n); p.soundInst = juce::roundToInt(p.value(pkp::INST)); return n;
 }
 inline bool load(PustekuchenProcessor &p, const juce::String &name)
 {
     const auto x = juce::parseXML(file(name)); if (x == nullptr || !x->hasTagName("PUSTEKUCHEN")) return false;
     for (int i = 0; i < pkp::NPARAM; i++) if (pkp::ofTheSound(i)) { auto *q = p.param(i); double v = x->getDoubleAttribute(pkp::DEF[i].id, pkp::DEF[i].def); if (!std::isfinite(v)) v = pkp::DEF[i].def; q->setValueNotifyingHost(q->convertTo0to1(juce::jlimit(pkp::DEF[i].lo, pkp::DEF[i].hi, (float)v))); }
-    p.setUserName(name); return true;
+    p.setUserName(name); p.soundInst = juce::roundToInt(p.value(pkp::INST)); return true;
 }
 }
