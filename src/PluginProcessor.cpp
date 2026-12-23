@@ -35,8 +35,8 @@ PustekuchenProcessor::PustekuchenProcessor()
 bool PustekuchenProcessor::isBusesLayoutSupported(const BusesLayout &l) const { auto o = l.getMainOutputChannelSet(); return o == juce::AudioChannelSet::mono() || o == juce::AudioChannelSet::stereo(); }
 void PustekuchenProcessor::prepareToPlay(double sr, int block)
 {
-    solo = al::Players(); group = al::Players(); choir = pk::Engine();
-    solo.prepare((float)sr); group.prepare((float)sr); choir.prepare((float)sr); solo.s.mono = true; group.s.mono = false;
+    solo = al::Players(); group = al::Players(); top = al::Players(); choir = pk::Engine();
+    solo.prepare((float)sr); group.prepare((float)sr); top.prepare((float)sr); choir.prepare((float)sr); solo.s.mono = true; group.s.mono = top.s.mono = false;
     choir.s.volume = .6f; choir.s.spread = .9f;
     nheld = 0; soloNote = -1; pedal = false; std::fill(std::begin(waits), std::end(waits), false); std::fill(std::begin(isDown), std::end(isDown), false);
     cc2 = cc11 = 1; wheel = press1 = 0; swell = 0; guard.prepare((float)sr, .74f); untilControls = 0; vol = juce::Decibels::decibelsToGain(value(VOL), -30.0f);
@@ -47,43 +47,54 @@ void PustekuchenProcessor::controls()
 {
     auto g = [](float &a, float b) { a += (b - a) * .10f; };
     /* one player at full breath stays under the guard; in the ensemble the line has to stand above the choir */
-    solo.s.volume = group.s.volume = instNow == ENSEMBLE ? .8f : .30f;
+    solo.s.volume = instNow == ENSEMBLE ? .64f : .30f; group.s.volume = instNow == ENSEMBLE ? .42f : .30f; top.s.volume = .52f;
+    join();
     const float target = juce::jlimit(0.f, 1.f, cc2 * cc11); g(exprNow, target);
-    for (auto *q : { &solo, &group }) { auto &s = q->s; g(s.air, value(AIR)); g(s.life, value(LIFE)); g(s.vib, juce::jmin(1.2f, value(VIB) + wheel * .7f)); g(s.vibHz, value(RATE)); s.slide = value(SLIDE); s.inhale = value(INHALE); g(s.warm, value(WARM)); g(s.room, value(ROOM)); g(s.size, value(SIZE)); q->expr = exprNow; q->push = press1; q->mpe = value(MPE) > .5f; }
+    for (auto *q : { &solo, &group, &top }) { auto &s = q->s; g(s.air, value(AIR)); g(s.life, value(LIFE)); g(s.vib, juce::jmin(1.2f, value(VIB) + wheel * .7f)); g(s.vibHz, value(RATE)); s.slide = value(SLIDE); s.inhale = value(INHALE); g(s.warm, value(WARM)); g(s.room, value(ROOM)); g(s.size, value(SIZE)); q->expr = exprNow; q->push = press1; q->mpe = value(MPE) > .5f; }
     /* the choir breathes together, slowly; pressure or a breath controller takes over */
     swell += 32.f / (float)getSampleRate() / 4.6f; if (swell >= 1) swell -= 1; bool any = false; for (auto &p : choir.v) any |= p.on; if (!any) swell = 0;
     const float wave = .66f + .34f * (.5f - .5f * std::cos(pk::TAU * swell)); auto blown = [&](float q) { return juce::jlimit(.05f, 1.35f, exprNow * (wave + (1.3f - wave) * q)); }; choir.expr = blown(press1);
     const bool fingers = value(MPE) > .5f; choir.bendAll = solo.bendAll; for (int n = 0; n < 17; n++) { choir.blown[n] = blown(fingers ? juce::jmax(press1, solo.press[n]) : press1); choir.bend[n] = fingers ? solo.bend[n] : 0.f; }
     auto &c = choir.s; g(c.air, value(AIR)); g(c.life, value(LIFE)); g(c.vib, juce::jmin(1.f, value(VIB) + wheel * .5f)); g(c.vibHz, value(RATE)); g(c.warm, value(WARM)); g(c.room, value(ROOM)); g(c.size, value(SIZE));
 }
+/* the ensemble's top: one line stays one bound flute; keys that are held beside it get flutes of their own, so chords are whole */
+void PustekuchenProcessor::join()
+{
+    const float dt = 32.f / (float)getSampleRate(); sinceTop = juce::jmin(1.f, sinceTop + dt); if (instNow != ENSEMBLE) return;
+    for (int i = 0; i < nheld; i++) { auto &h = held[i]; if (h.joined || h.note == soloNote) continue; h.away += dt; if (h.away > .10f) { h.joined = true; top.noteOn(h.note, h.vel * .85f, al::A_FLUTE, h.ch); } }
+}
 /* another instrument: before the block's notes, so that the first one already belongs to it */
 void PustekuchenProcessor::choose() { const int in = juce::roundToInt(value(INST)); const bool poly = value(MODE) > .5f; if (in != instNow || poly != polyNow) { silence(); instNow = in; polyNow = poly; } }
-void PustekuchenProcessor::silence() { solo.allOff(); group.allOff(); for (auto &p : choir.v) p.gate = false; nheld = 0; soloNote = -1; std::fill(std::begin(waits), std::end(waits), false); std::fill(std::begin(isDown), std::end(isDown), false); }
+void PustekuchenProcessor::silence() { solo.allOff(); group.allOff(); top.allOff(); for (auto &p : choir.v) p.gate = false; nheld = 0; soloNote = -1; std::fill(std::begin(waits), std::end(waits), false); std::fill(std::begin(isDown), std::end(isDown), false); }
 /* one line that is bound: the last key wins, letting it go returns to the one still held */
-void PustekuchenProcessor::press(int n, float v, int ch) { lift(-1 - n); if (nheld == 32) { for (int i = 1; i < 32; i++) held[i - 1] = held[i]; nheld--; } held[nheld++] = { n, v, ch }; }
+void PustekuchenProcessor::press(int n, float v, int ch) { lift(-1 - n); if (nheld == 32) { for (int i = 1; i < 32; i++) held[i - 1] = held[i]; nheld--; } held[nheld++] = { n, v, ch, 0, false }; }
 void PustekuchenProcessor::lift(int code) { const int n = code < 0 ? -1 - code : code; int k = 0; for (int i = 0; i < nheld; i++) if (held[i].note != n) held[k++] = held[i]; nheld = k; }
 void PustekuchenProcessor::play(int n, float v, int ch)
 {
     auto line = [&](int inst) { press(n, v, ch); soloNote = n; solo.noteOn(n, v, inst, ch); };
     auto low = [&](float vel) { const int part = n < 45 ? pk::CONTRABASS : n < 57 ? pk::BASS : pk::ALTO; choir.noteOff(n); choir.noteOn(n, .5f + .3f * vel, part, ch); };
     if (instNow == CHOIR) low(v);
-    else if (instNow == ENSEMBLE) { if (n < 57) low(v); else if (n < 67) { group.noteOff(n); group.noteOn(n, v * .8f, al::A_ALTO, ch); } else line(al::A_FLUTE); }
+    else if (instNow == ENSEMBLE) { if (n < 57) low(v); else if (n < 67) { group.noteOff(n); group.noteOn(n, v * .8f, al::A_ALTO, ch); } else {
+        top.noteOff(n); if (n == soloNote || soloNote < 0 || sinceTop > .05f) line(al::A_FLUTE);
+        else { press(n, v, ch); held[nheld - 1].joined = true; top.noteOn(n, v, al::A_FLUTE, ch); }      /* struck together: a chord */
+        sinceTop = 0; } }
     else if (polyNow) { group.noteOff(n); group.noteOn(n, v * .85f, instNow, ch); }
     else line(instNow);
 }
 void PustekuchenProcessor::stop(int n)
 {
-    choir.noteOff(n); group.noteOff(n); lift(n);
+    choir.noteOff(n); group.noteOff(n); top.noteOff(n); lift(n);
     if (n != soloNote) return;
-    if (nheld > 0) { const auto h = held[nheld - 1]; soloNote = h.note; int inst = instNow == ENSEMBLE ? (int)al::A_FLUTE : instNow; solo.noteOn(h.note, h.vel, inst, h.ch); } else { solo.noteOff(n); soloNote = -1; }
+    int k = nheld - 1; while (k >= 0 && held[k].joined) k--;      /* a key with a flute of its own is still sounding */
+    if (k >= 0) { const auto h = held[k]; soloNote = h.note; int inst = instNow == ENSEMBLE ? (int)al::A_FLUTE : instNow; solo.noteOn(h.note, h.vel, inst, h.ch); } else { solo.noteOff(n); soloNote = -1; }
 }
 void PustekuchenProcessor::handle(const juce::MidiMessage &m)
 {
     const int ch = juce::jlimit(1, 16, m.getChannel()); const bool own = value(MPE) > .5f && ch > 1;
     if (m.isNoteOn()) { const int n = m.getNoteNumber(); isDown[n] = true; waits[n] = false; play(n, m.getFloatVelocity(), ch); }
     else if (m.isNoteOff()) { const int n = m.getNoteNumber(); isDown[n] = false; if (pedal) waits[n] = true; else stop(n); }
-    else if (m.isPitchWheel()) { const float x = (float)(m.getPitchWheelValue() - 8192) / 8192.f; for (auto *q : { &solo, &group }) if (own) q->bend[ch] = 48 * x; else q->bendAll = 2 * x; }
-    else if (m.isChannelPressure()) { const float x = (float)m.getChannelPressureValue() / 127.f; if (own) solo.press[ch] = group.press[ch] = x; else press1 = x; }
+    else if (m.isPitchWheel()) { const float x = (float)(m.getPitchWheelValue() - 8192) / 8192.f; for (auto *q : { &solo, &group, &top }) if (own) q->bend[ch] = 48 * x; else q->bendAll = 2 * x; }
+    else if (m.isChannelPressure()) { const float x = (float)m.getChannelPressureValue() / 127.f; if (own) solo.press[ch] = group.press[ch] = top.press[ch] = x; else press1 = x; }
     else if (m.isAftertouch()) press1 = (float)m.getAfterTouchValue() / 127.f;
     else if (m.isAllNotesOff() || m.isAllSoundOff()) silence();
     else if (m.isController()) { const float x = (float)m.getControllerValue() / 127.f; switch (m.getControllerNumber()) {
@@ -92,12 +103,12 @@ void PustekuchenProcessor::handle(const juce::MidiMessage &m)
 }
 void PustekuchenProcessor::render(float *l, float *r, int n)
 {
-    float a[2][32], b[2][32], c[2][32];
+    float a[2][32], b[2][32], c[2][32], d[2][32];
     while (n > 0) {
         if (untilControls <= 0) { controls(); untilControls = 32; }
-        const int k = juce::jmin(n, untilControls); solo.render(a[0], a[1], k); group.render(b[0], b[1], k); choir.render(c[0], c[1], k); const float to = juce::Decibels::decibelsToGain(value(VOL), -30.0f) * (instNow == ENSEMBLE ? .62f : 1.f);
+        const int k = juce::jmin(n, untilControls); solo.render(a[0], a[1], k); group.render(b[0], b[1], k); top.render(d[0], d[1], k); choir.render(c[0], c[1], k); const float to = juce::Decibels::decibelsToGain(value(VOL), -30.0f) * (instNow == ENSEMBLE ? .72f : 1.f);
         for (int i = 0; i < k; i++) {
-            vol += (to - vol) * .002f; float x = vol * (a[0][i] + b[0][i] + c[0][i]), y = vol * (a[1][i] + b[1][i] + c[1][i]);
+            vol += (to - vol) * .002f; float x = vol * (a[0][i] + b[0][i] + c[0][i] + d[0][i]), y = vol * (a[1][i] + b[1][i] + c[1][i] + d[1][i]);
             guard.run(x, y);      /* the groups together, or VOLUME turned up; the bend at the top is only the last net */
             auto safe = [](float v) { return v > .9f ? .9f + .07f * std::tanh((v - .9f) / .07f) : v < -.9f ? -.9f + .07f * std::tanh((v + .9f) / .07f) : v; };
             l[i] = safe(x); r[i] = safe(y); if (!std::isfinite(l[i]) || !std::isfinite(r[i])) { l[i] = r[i] = 0; guard.prepare((float)getSampleRate(), .74f); } }
@@ -115,7 +126,7 @@ void PustekuchenProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::Mid
     for (int ch = 2; ch < buf.getNumChannels(); ch++) buf.clear(ch, 0, n);
     float e[8] {}; int note[8]; uint32_t age[8] {}; std::fill(std::begin(note), std::end(note), -1);
     auto see = [&](int in, int key, bool gate, uint32_t when, float b) { e[in] = juce::jmax(e[in], juce::jlimit(0.f, 1.f, b)); if (gate && (note[in] < 0 || when >= age[in])) { note[in] = key; age[in] = when; } };
-    for (auto *q : { &group, &solo }) for (auto &p : q->v) if (p.on) see(p.in, p.key, p.gate, p.age, p.env * p.curDyn);
+    for (auto *q : { &group, &top, &solo }) for (auto &p : q->v) if (p.on) see(p.in, p.key, p.gate, p.age, p.env * p.curDyn);
     static constexpr int of[] = { al::A_FLUTE, al::A_ALTO, al::A_BASS, al::A_CONTRA, al::A_OBOE, al::A_COR };
     for (auto &p : choir.v) if (p.on) see(of[p.inst], p.key, p.gate, p.age, p.env * .55f * (p.ch > 1 ? choir.blown[p.ch] : choir.expr));
     for (int i = 0; i < 8; i++) { breathShown[i] = e[i]; noteShown[i] = note[i]; }

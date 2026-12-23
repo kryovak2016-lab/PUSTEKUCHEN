@@ -6,6 +6,8 @@
 - 10 instruments: 5 flutes (concert .. contrabass), oboe, cor anglais, bassoon, DEEP CHOIR, ENSEMBLE. SOLO binds and slides, POLY plays chords.
 - Start values: bass flute, solo. SLIDE is off in every sound (decided 23.12.2026), the knob stays. MPE on: bend 48 semitones, pressure = breath and speed of the slide.
 
+- ENSEMBLE: below 57 choir, 57-66 alto flutes, from 67 one bound solo flute (`solo`) plus a flute for every other key held (`top`, `join()`); its levels stand in `controls()`.
+
 ## Decided
 - The panel's look is approved (23.12.2026): keep it, only add to it.
 - DEEP CHOIR (round 2, no. 2) is the signature: its sound never changes. ENSEMBLE stays. Bassoon and bass flute are good.
@@ -26,7 +28,7 @@
 - The layout stands twice: front.py and src/PluginEditor.cpp. `Case` mixes three pictures per key and lights the chosen instrument by `who0..2.png`; fingerings in `Case::fingers`.
 
 ## Learned
-- 1.0 scratched: one solo note was up to 11 dB over the limiter, and the limiter's gain trembled with every wave (10 % distortion). `Guard` in `dsp/room.h` follows the loudest peak of the last 40-80 ms; solo level .30 (ENSEMBLE .8, the line above the choir). A peak below 1 proves nothing: measure the level BEFORE the guard. Tests: "the guard stands still", "at full breath".
+- 1.0 scratched: one solo note was up to 11 dB over the limiter, and the limiter's gain trembled with every wave (10 % distortion). `Guard` in `dsp/room.h` follows the loudest peak of the last 40-80 ms; solo level .30 (ENSEMBLE has its own levels, the line above the choir). A peak below 1 proves nothing: measure the level BEFORE the guard. Tests: "the guard stands still", "at full breath".
 
 ## Open
 - 1.0 is out (23.12.2026: Windows, Mac, Linux, homepage card, manual, P0RT4L, Discord). Wait for reports; changes on a new branch from `main`, notes under `## Unreleased`.
