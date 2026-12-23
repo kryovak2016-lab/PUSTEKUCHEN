@@ -19,7 +19,7 @@ struct Player {
     int tick = 0; uint32_t age = 0;
 };
 struct Engine {
-    Settings s; Player v[NV]; Reverb rev; float sr = 48000; uint32_t clock = 0; float expr = 1;
+    Settings s; Player v[NV]; Reverb rev; float sr = 48000; uint32_t clock = 0; float expr = 1; int still = 0; bool clean = false;
     int c = 0; float dL[96]{}, dR[96]{}, h[47]; int dw = 0; float lim = 1, limT = 1; std::vector<float> la[2]; int lp = 0;
     void prepare(float rate) {
         sr = rate; for (int i = 0; i < NV; ++i) { v[i].w.init(sr * 2); v[i].r.s = 0x51ed27u * (uint32_t)(i + 1); v[i].w.rng.s = 0x9e3779u * (uint32_t)(i + 3); }
@@ -78,6 +78,8 @@ struct Engine {
         if (!p.gate && p.tRel > .5f + 60 / f) { p.on = false; }
     }
     void render(float *L, float *R, int n) {
+        bool any = false; for (auto &p : v) any |= p.on; if (any) still = 0; else if (still > (int)(sr * .4f)) { if (!clean) { rev.clear(); clean = true; } std::fill(L, L + n, 0.f); std::fill(R, R + n, 0.f); return; }
+        clean = false;
         rev.set(sr, s.size, .3f, .5f, .32f);
         for (int i = 0; i < n; ++i) {
             for (int o = 0; o < 2; ++o) {
@@ -95,6 +97,6 @@ struct Engine {
             a = (a * std::cos(m * PI / 2) + wl * std::sin(m * PI / 2)) * s.volume; b = (b * std::cos(m * PI / 2) + wr * std::sin(m * PI / 2)) * s.volume;
             float pk = std::max(std::fabs(a), std::fabs(b)); float need = pk > .68f ? .68f / pk : 1;   /* looks 3 ms ahead: the gain is down before the peak, never a jump in the wave */
             limT = need < limT ? need : limT + (1 - limT) * .00004f; lim += (limT - lim) * .035f; float oa = la[0][lp], ob = la[1][lp]; la[0][lp] = a; la[1][lp] = b; if (++lp >= (int)la[0].size()) lp = 0;
-            L[i] = oa * lim; R[i] = ob * lim; } }
+            L[i] = oa * lim; R[i] = ob * lim; if (std::fabs(L[i]) + std::fabs(R[i]) > 2e-6f) still = 0; else ++still; } }
 };
 }

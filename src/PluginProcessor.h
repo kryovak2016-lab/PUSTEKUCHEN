@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz (PUSTEKUCHEN) */
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
+#include "alive.h"
+#include "SwtdMidiLearn.h"
+
+namespace pkp {
+enum Param { INST, MODE, AIR, LIFE, VIB, RATE, SLIDE, INHALE, WARM, ROOM, SIZE, VOL, MPE, NPARAM };
+/* 0..7 the players (alive.h), then two groups: DEEP CHOIR (the tube engine, contrabass to alto over the keyboard) and
+ * ENSEMBLE (the choir below, alto flutes in the middle, a solo flute on top) */
+enum { CHOIR = pk::alive::NA, ENSEMBLE, NINSTR };
+inline const char *instName(int i) { return i < CHOIR ? pk::alive::NAME[i] : i == CHOIR ? "DEEP CHOIR" : "ENSEMBLE"; }
+juce::String shownAs(int param, float value);
+inline bool ofTheSound(int p) { return p != VOL && p != MPE; }
+struct Def { const char *id, *name; float lo, hi, def; const char *unit; };
+inline const Def DEF[NPARAM] = {
+    { "inst", "INSTRUMENT", 0, NINSTR - 1, pk::alive::A_BASS, "" }, { "mode", "MODE", 0, 1, 0, "" },
+    { "air", "AIR", 0, 1, .55f, "" }, { "life", "LIFE", 0, 1, .5f, "" }, { "vib", "VIBRATO", 0, 1, .55f, "" }, { "rate", "RATE", 3, 7, 4.9f, "Hz" },
+    { "slide", "SLIDE", 0, 1, .6f, "" }, { "inhale", "INHALE", 0, 1, .4f, "" }, { "warm", "WARM", 0, 1, .5f, "" },
+    { "room", "ROOM", 0, 1, .3f, "" }, { "size", "SIZE", 0, 1, .46f, "" }, { "vol", "VOLUME", -30, 12, 0, "dB" }, { "mpe", "MPE", 0, 1, 1, "" } };
+struct Set { int p; float v; };
+struct Preset { const char *name; std::vector<Set> set; };
+inline const std::vector<Preset> &presets()
+{
+    static const std::vector<Preset> p {
+        { "INIT", {} },
+        { "DEEP CHOIR", { { INST, CHOIR }, { MODE, 1 }, { VIB, .3f }, { LIFE, .7f }, { ROOM, .42f }, { SIZE, .58f }, { WARM, .4f } } },
+        { "ENSEMBLE", { { INST, ENSEMBLE }, { MODE, 1 }, { VIB, .4f }, { LIFE, .6f }, { ROOM, .40f }, { SIZE, .56f }, { WARM, .4f } } },
+        { "BASSOON", { { INST, pk::alive::A_BASSOON }, { VIB, .35f } } } };
+    return p;
+}
+}
+class PustekuchenProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
+{
+public:
+    swtd::MidiLearn midiLearn;
+    swtd::MidiLearn &getMidiLearn() override { return midiLearn; }
+    PustekuchenProcessor();
+    void prepareToPlay(double, int) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout &) const override;
+    void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
+    using AudioProcessor::processBlock;
+    juce::AudioProcessorEditor *createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "PUSTEKUCHEN"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    bool supportsMPE() const override { return true; }
+    double getTailLengthSeconds() const override { return 8.0; }
+    int getNumPrograms() override { return (int)pkp::presets().size(); }
+    int getCurrentProgram() override { return program; }
+    void setCurrentProgram(int) override;
+    const juce::String getProgramName(int i) override { return i >= 0 && i < getNumPrograms() ? pkp::presets()[(size_t)i].name : ""; }
+    void changeProgramName(int, const juce::String &) override {}
+    void getStateInformation(juce::MemoryBlock &) override;
+    void setStateInformation(const void *, int) override;
+    juce::RangedAudioParameter *param(int p) const { return params[p]; }
+    float value(int p) const { return raw[p]->load(); }
+    float blowing() const { return breathShown.load(); }
+    juce::String userName() const { const juce::ScopedLock l(nameLock); return user; }
+    void setUserName(const juce::String &n) { const juce::ScopedLock l(nameLock); user = n; }
+    double uiScale = 0.0;
+    std::atomic<int> program { 0 };
+    juce::AudioProcessorValueTreeState apvts;
+private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    void handle(const juce::MidiMessage &);
+    void press(int note, float vel, int ch); void lift(int note);
+    void play(int note, float vel, int ch); void stop(int note);
+    void silence(); void choose(); void controls(); void render(float *, float *, int);
+    pk::alive::Players solo, group; pk::Engine choir;
+    struct Down { int note = 0; float vel = 0; int ch = 1; };
+    Down held[32]; int nheld = 0; bool pedal = false, waits[128] {}, isDown[128] {}; int soloNote = -1, instNow = 0; bool polyNow = false;
+    float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, swell = 0, exprNow = 1, ease = 1; int untilControls = 0;
+    juce::RangedAudioParameter *params[pkp::NPARAM] {}; std::atomic<float> *raw[pkp::NPARAM] {};
+    std::atomic<float> breathShown { 0 };
+    juce::CriticalSection nameLock; juce::String user; std::vector<float> L, R;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PustekuchenProcessor)
+};
