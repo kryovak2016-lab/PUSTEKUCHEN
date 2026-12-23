@@ -37,15 +37,17 @@ void PustekuchenProcessor::prepareToPlay(double sr, int block)
 {
     solo = al::Players(); group = al::Players(); choir = pk::Engine();
     solo.prepare((float)sr); group.prepare((float)sr); choir.prepare((float)sr); solo.s.mono = true; group.s.mono = false;
-    solo.s.volume = group.s.volume = .8f; choir.s.volume = .6f; choir.s.spread = .9f;
+    choir.s.volume = .6f; choir.s.spread = .9f;
     nheld = 0; soloNote = -1; pedal = false; std::fill(std::begin(waits), std::end(waits), false); std::fill(std::begin(isDown), std::end(isDown), false);
-    cc2 = cc11 = 1; wheel = press1 = 0; swell = 0; ease = 1; untilControls = 0; vol = juce::Decibels::decibelsToGain(value(VOL), -30.0f);
+    cc2 = cc11 = 1; wheel = press1 = 0; swell = 0; guard.prepare((float)sr, .74f); untilControls = 0; vol = juce::Decibels::decibelsToGain(value(VOL), -30.0f);
     instNow = juce::roundToInt(value(INST)); polyNow = value(MODE) > .5f;
-    L.assign((size_t)juce::jmax(block, 512), 0.f); R = L; setLatencySamples((int)(sr * .003));
+    L.assign((size_t)juce::jmax(block, 512), 0.f); R = L; setLatencySamples((int)(sr * .004));
 }
 void PustekuchenProcessor::controls()
 {
     auto g = [](float &a, float b) { a += (b - a) * .10f; };
+    /* one player at full breath stays under the guard; in the ensemble the line has to stand above the choir */
+    solo.s.volume = group.s.volume = instNow == ENSEMBLE ? .8f : .30f;
     const float target = juce::jlimit(0.f, 1.f, cc2 * cc11); g(exprNow, target);
     for (auto *q : { &solo, &group }) { auto &s = q->s; g(s.air, value(AIR)); g(s.life, value(LIFE)); g(s.vib, juce::jmin(1.2f, value(VIB) + wheel * .7f)); g(s.vibHz, value(RATE)); s.slide = value(SLIDE); s.inhale = value(INHALE); g(s.warm, value(WARM)); g(s.room, value(ROOM)); g(s.size, value(SIZE)); q->expr = exprNow; q->push = press1; q->mpe = value(MPE) > .5f; }
     /* the choir breathes together, slowly; pressure or a breath controller takes over */
@@ -94,13 +96,11 @@ void PustekuchenProcessor::render(float *l, float *r, int n)
     while (n > 0) {
         if (untilControls <= 0) { controls(); untilControls = 32; }
         const int k = juce::jmin(n, untilControls); solo.render(a[0], a[1], k); group.render(b[0], b[1], k); choir.render(c[0], c[1], k); const float to = juce::Decibels::decibelsToGain(value(VOL), -30.0f) * (instNow == ENSEMBLE ? .62f : 1.f);
-        const float up = 1 - std::exp(-1.f / (.0004f * (float)getSampleRate())), down = 1 - std::exp(-1.f / (.35f * (float)getSampleRate()));
         for (int i = 0; i < k; i++) {
-            vol += (to - vol) * .002f; const float x = vol * (a[0][i] + b[0][i] + c[0][i]), y = vol * (a[1][i] + b[1][i] + c[1][i]);
-            /* the groups together may be too loud: eased down, slowly back; the bend at the top is only the last net */
-            const float pk = juce::jmax(std::abs(x), std::abs(y)), want = pk > .74f ? .74f / pk : 1.f; ease += (want - ease) * (want < ease ? up : down);
+            vol += (to - vol) * .002f; float x = vol * (a[0][i] + b[0][i] + c[0][i]), y = vol * (a[1][i] + b[1][i] + c[1][i]);
+            guard.run(x, y);      /* the groups together, or VOLUME turned up; the bend at the top is only the last net */
             auto safe = [](float v) { return v > .9f ? .9f + .07f * std::tanh((v - .9f) / .07f) : v < -.9f ? -.9f + .07f * std::tanh((v + .9f) / .07f) : v; };
-            l[i] = safe(x * ease); r[i] = safe(y * ease); if (!std::isfinite(l[i]) || !std::isfinite(r[i])) { l[i] = r[i] = 0; ease = 1; } }
+            l[i] = safe(x); r[i] = safe(y); if (!std::isfinite(l[i]) || !std::isfinite(r[i])) { l[i] = r[i] = 0; guard.prepare((float)getSampleRate(), .74f); } }
         l += k; r += k; n -= k; untilControls -= k; }
 }
 void PustekuchenProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &midi)

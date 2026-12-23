@@ -73,10 +73,10 @@ private:
     void press(int note, float vel, int ch); void lift(int note);
     void play(int note, float vel, int ch); void stop(int note);
     void silence(); void choose(); void controls(); void render(float *, float *, int);
-    pk::alive::Players solo, group; pk::Engine choir;
+    pk::alive::Players solo, group; pk::Engine choir; pk::Guard guard;
     struct Down { int note = 0; float vel = 0; int ch = 1; };
     Down held[32]; int nheld = 0; bool pedal = false, waits[128] {}, isDown[128] {}; int soloNote = -1, instNow = 0; bool polyNow = false;
-    float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, swell = 0, exprNow = 1, ease = 1; int untilControls = 0;
+    float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, swell = 0, exprNow = 1; int untilControls = 0;
     juce::RangedAudioParameter *params[pkp::NPARAM] {}; std::atomic<float> *raw[pkp::NPARAM] {};
     std::atomic<float> breathShown[8] {}; std::atomic<int> noteShown[8];
     juce::CriticalSection nameLock; juce::String user; std::vector<float> L, R;
