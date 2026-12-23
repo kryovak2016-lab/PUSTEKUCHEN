@@ -1,0 +1,140 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * PUSTEKUCHEN - the solo players. No samples: every overtone is an oscillator with a life of its own, its level follows
+ * what was measured on real instruments (key, how hard it is blown), and the air goes through the same tube.
+ * What makes it a person: overtones wander independently, the colour moves 2-3 times as far as the loudness, the breath
+ * comes before the tone, bound notes pass through a moment that is neither, no two vibrato waves are alike. */
+#pragma once
+#include "room.h"
+#include "engine.h"
+namespace pk
+{
+namespace alive
+{
+#include "measured.inc"
+#include "tube.inc"
+enum { A_FLUTE, A_ALTO, A_BASS, A_CONTRA, A_OBOE, A_COR, A_HECKEL, A_BASSOON, NA };
+static const char *const NAME[NA] = {"FLUTE", "ALTO FLUTE", "BASS FLUTE", "CONTRABASS FLUTE", "OBOE", "COR ANGLAIS", "HECKELPHON", "BASSOON"};
+constexpr int K = 48, CB = 64;
+struct Sheet { float lv[K], ph[K], air[6]; };
+inline void look(const Anchor *a, int n, float key, float dyn, Sheet &o) {
+    auto at = [&](int i, int d, int k) { auto g = [&](int j) { j = std::max(0, std::min(n - 1, j)); return a[j].lv[d][k]; }; return .6f * g(i) + .2f * g(i - 1) + .2f * g(i + 1); };
+    int i = 0; while (i < n - 2 && a[i + 1].key <= key) ++i;
+    float f = clampf((key - a[i].key) / (float)(a[i + 1].key - a[i].key), 0, 1);
+    for (int k = 0; k < K; ++k) {
+        float s = at(i, 0, k) * (1 - f) + at(i + 1, 0, k) * f, l = at(i, 1, k) * (1 - f) + at(i + 1, 1, k) * f;
+        o.lv[k] = s + (l - s) * dyn; o.ph[k] = f < .5f ? a[i].ph[k] : a[i + 1].ph[k]; }
+    for (int b = 0; b < 6; ++b) { float s = a[i].air[0][b] * (1 - f) + a[i + 1].air[0][b] * f, l = a[i].air[1][b] * (1 - f) + a[i + 1].air[1][b] * f; o.air[b] = s + (l - s) * dyn; }
+}
+/* one instrument's colour. The deep ones have no recordings: their column is the same, longer */
+inline void sheet(int in, float key, float dyn, Sheet &o) {
+    Sheet b;
+    auto mix = [&](float w) { for (int k = 0; k < K; ++k) o.lv[k] += (b.lv[k] - o.lv[k]) * w; for (int k = 0; k < 6; ++k) o.air[k] += (b.air[k] - o.air[k]) * w; };
+    auto tube = [&](const Anchor *a, int n, float w) { float air[6]; std::memcpy(air, o.air, sizeof air); look(a, n, key, dyn, b); mix(w); std::memcpy(o.air, air, sizeof air); };
+    auto tilt = [&](float db) { for (int k = 0; k < K; ++k) o.lv[k] += db * std::log2(1.f + k); };
+    switch (in) {
+    case A_FLUTE: look(FLT, NFLT, key, dyn, o); break;
+    case A_ALTO: look(FLT, NFLT, key + 5, dyn, o); tilt(-.5f); break;
+    case A_BASS: { look(FLT, NFLT, std::max(60.f, key + 11), dyn * .92f, o); o.lv[1] += 2; o.lv[2] += 1.5f; tube(TBA, NTBA, .4f); for (float &x : o.air) x += 3; o.air[5] -= 14; o.air[4] -= 6; break; }
+    case A_CONTRA: { look(FLT, NFLT, std::max(60.f, key + 22), .25f + dyn * .75f, o); o.lv[0] -= 2; o.lv[1] += 3; o.lv[2] += 3; o.lv[3] += 2; tube(TCB, NTCB, .5f); for (float &x : o.air) x += 4; o.air[5] -= 18; o.air[4] -= 10; o.air[3] -= 3; o.air[0] += 5; break; }
+    case A_OBOE: look(OBO, NOBO, key, dyn, o); break;
+    case A_COR: look(OBO, NOBO, key + 7, dyn, o); look(BSN, NBSN, key, dyn, b); mix(.3f); tilt(-.6f); break;
+    case A_HECKEL: { look(OBO, NOBO, key + 12, dyn, o); look(BSN, NBSN, key, dyn, b); mix(.5f); break; }
+    default: look(BSN, NBSN, key, dyn, o); }
+    float s = 1e-9f; for (int k = 0; k < K; ++k) s += std::pow(10.f, o.lv[k] / 10); s = 10 * std::log10(s); for (int k = 0; k < K; ++k) o.lv[k] -= s;
+}
+struct Band { float g = 0, k = 1, z1 = 0, z2 = 0; void set(float hz, float sr) { g = std::tan(PI * std::min(hz, sr * .4f) / sr); k = 1.0f; } float run(float x) { float hp = (x - (g + k) * z1 - z2) / (1 + g * (g + k)), bp = g * hp + z1; z1 = g * hp + bp; float lp = g * bp + z2; z2 = g * bp + lp; return bp; } };
+struct Solo {
+    bool on = false, gate = false; int in = 0, key = 60; float vel = .7f, f = 262, fFrom = 262, glide = 1, glideT = .02f, t = 0, tRel = 0, tNote = 0, env = 0, pan = 0; uint32_t age = 0;
+    double ph = 0; float a[K]{}, da[K]{}, c0[K]{}, s0[K]{}, w1[K]{}, w2[K]{}, slope[K]{}, pk[K]{}, lag[K]{}; Sheet from, to; float x = 1, xT = .02f;
+    float vph = 0, vRate = 1, vDep = 1, slow = 0, slowTo = 0, mid = 0, jit = 0, jit2 = 0, ag[6]{}, inc = 0, press = 0, dip = 0, chiff = 0, thump = 0, thz = 0, thv = 0, curDyn = .7f; int tick = 0; Band bd[6]; Delay tube; float tl = 0, breathIn = 0, bz = 0; Rng r;
+};
+struct Hall {   /* where the player stands: a dozen reflections, each a little duller. They comb the moving tone, as a room does */
+    Delay d; float z[2]{}; int n[2][9]; float g[2][9]; float sr = 48000;
+    void init(float s) { sr = s; d.init((int)(s * .12f)); static const float ms[2][9] = {{6.1f, 11.3f, 14.9f, 21.7f, 27.1f, 34.3f, 41.9f, 53.3f, 67.7f}, {7.9f, 9.7f, 17.3f, 19.9f, 29.3f, 37.1f, 46.1f, 57.7f, 71.3f}}; for (int c = 0; c < 2; ++c) for (int i = 0; i < 9; ++i) { n[c][i] = (int)(ms[c][i] * .001f * s); g[c][i] = .42f * std::exp(-ms[c][i] / 38.f) * ((i * 5 + c * 3) % 7 < 3 ? -1.f : 1.f); } }
+    void run(float x, float &l, float &r) { d.push(x); float o[2]{}; for (int c = 0; c < 2; ++c) for (int i = 0; i < 9; ++i) o[c] += g[c][i] * d.tap(n[c][i]); for (int c = 0; c < 2; ++c) z[c] += .35f * (o[c] - z[c]); l = z[0]; r = z[1]; }
+};
+struct Knobs { int inst = A_BASS; float air = .5f, vib = .5f, vibHz = 4.9f, life = .5f, room = .3f, size = .45f, volume = .8f, legato = .5f, warm = .5f, inhale = .4f, near_ = .5f; bool mono = true; };
+struct Players {
+    static constexpr int N = 10; Solo v[N]; Knobs s; Hall hall[3]; Reverb rev; float sr = 48000, expr = 1; uint32_t clock = 0;
+    std::vector<float> la[2]; int lp = 0; float lg = 1, lt = 1;
+    void prepare(float x) { sr = x; for (int i = 0; i < N; ++i) { v[i].r.s = 0x1f3du * (uint32_t)(i * 31 + 7); v[i].tube.init((int)(x / 14)); static const float hz[6] = {250, 500, 1000, 2000, 4000, 7600}; for (int b = 0; b < 6; ++b) v[i].bd[b].set(hz[b], x); } for (auto &h : hall) h.init(x); rev.init(x); la[0].assign((int)(x * .002f), 0); la[1] = la[0]; }
+    void colour(Solo &p, bool bound) {
+        if (bound) { float m = smooth(p.x); for (int k = 0; k < K; ++k) p.from.lv[k] = p.from.lv[k] + (p.to.lv[k] - p.from.lv[k]) * m; for (int b = 0; b < 6; ++b) p.from.air[b] += (p.to.air[b] - p.from.air[b]) * m; }
+        sheet(p.in, (float)p.key, p.curDyn, p.to);
+        Rng q; q.s = 7919u * (uint32_t)(p.key * 8 + p.in + 1); for (int i = 0; i < 6; ++i) q.bi();
+        for (int k = 0; k < K; ++k) { p.pk[k] = q.bi() * std::min(2.2f, .35f * k); if (!bound) { p.slope[k] = k == 0 ? 1 : std::min(3.2f, 1.1f + .28f * k) + p.r.bi() * 1.1f; p.lag[k] = p.r.bi() * .09f; } }
+    }
+    static float smooth(float x) { x = clampf(x, 0, 1); return x * x * (3 - 2 * x); }
+    void noteOn(int key, float vel, int in = -1) {
+        if (in < 0) in = s.inst; ++clock; const float hz = mtof((float)key);
+        if (s.mono) for (auto &p : v) if (p.on && p.in == in && (p.gate || p.tRel < .03f)) {
+            float now = p.fFrom * std::pow(p.f / p.fFrom, smooth(p.glide)); int leap = std::abs(key - p.key);
+            p.gate = true; p.key = key; p.vel += (vel - p.vel) * .8f; p.curDyn = clampf(p.vel * expr, 0, 1); colour(p, true); p.fFrom = now; p.f = hz; p.glide = 0; p.x = 0; p.tNote = 0;
+            float low = clampf(std::pow(262.f / hz, .4f), .7f, 2.4f); p.glideT = (.010f + .0011f * leap) * low * (.6f + .8f * s.legato); p.xT = (.030f + .0025f * leap) * low * (.6f + .8f * s.legato); p.dip = std::min(1.f, .35f + .06f * leap); p.thump = .5f; return; }
+        Solo *p = nullptr; for (auto &q : v) if (!q.on) { p = &q; break; }
+        if (!p) { p = &v[0]; for (auto &q : v) if ((q.gate ? 1e9f : 0) + (float)q.age < (p->gate ? 1e9f : 0) + (float)p->age) p = &q; }
+        p->on = p->gate = true; p->in = in; p->key = key; p->vel = vel; p->curDyn = clampf(vel * expr, 0, 1); p->f = p->fFrom = hz; p->glide = p->x = 1; p->t = p->tRel = p->tNote = 0; p->env = 0; p->age = clock; p->ph = 0; p->tick = 0; p->dip = 0; p->chiff = 1; p->thump = .6f; p->vph = .25f * p->r.bi() + .5f; p->pan = s.mono ? 0 : (float)((clock * 3) % 7) / 6 * 1.3f - .65f;
+        std::fill(p->a, p->a + K, 0.f); std::fill(p->da, p->da + K, 0.f); std::fill(p->ag, p->ag + 6, 0.f); p->tube.clear(); p->tl = p->press = 0;
+        colour(*p, false); p->from = p->to;
+        for (int k = 0; k < K; ++k) { p->w1[k] = p->r.bi() * 1.5f; p->w2[k] = 0; float th = p->to.ph[k]; p->c0[k] = std::cos(th); p->s0[k] = std::sin(th); }
+        step(*p); }
+    void noteOff(int key, int in = -1) { for (auto &p : v) if (p.on && p.gate && p.key == key && (in < 0 || p.in == in)) { p.gate = false; p.tRel = 0; } }
+    void step(Solo &p) {
+        const float dt = CB / sr; const bool reed = p.in >= A_OBOE; p.t += dt; p.tNote += dt; if (!p.gate) p.tRel += dt;
+        const float low = clampf(std::pow(262.f / p.f, .5f), .55f, 2.6f), life = .4f + 1.2f * s.life;
+        /* the breath */
+        float rise = (reed ? .034f : .055f) * low * (1.7f - 1.1f * p.vel);
+        if (p.gate) p.env += (1 - p.env) * (1 - std::exp(-dt / rise)); else p.env -= p.env * (1 - std::exp(-dt / ((reed ? .028f : .045f) * std::sqrt(low))));
+        if (p.r.bi() > 1 - 2 * dt * 1.8f) p.slowTo = p.r.bi(); p.slow += (p.slowTo - p.slow) * (1 - std::exp(-dt / .3f));
+        p.mid += p.r.bi() * .22f - p.mid * dt * 24; p.jit += p.r.bi() * .20f - p.jit * dt * 30; p.jit2 += p.r.bi() * .05f - p.jit2 * dt * 2;
+        /* vibrato: from the belly, comes in late, every wave its own depth and length */
+        p.vph += dt * s.vibHz * p.vRate; if (p.vph >= 1) { p.vph -= 1; p.vRate = 1 + .09f * p.r.bi() * life; p.vDep = 1 + .30f * p.r.bi() * life; }
+        float vin = smooth((p.tNote - .22f) / .7f) * smooth((p.t - .25f) / .8f), sv = s.vib * vin * p.vDep, vb = std::sin(TAU * p.vph) + .18f * std::sin(2 * TAU * p.vph + .7f);
+        /* the colour glides from note to note */
+        p.x = std::min(1.f, p.x + dt / p.xT); p.glide = std::min(1.f, p.glide + dt / p.glideT); p.dip *= std::exp(-dt / (.024f * low));
+        float want = clampf(p.vel * expr, 0, 1); if (std::fabs(want - p.curDyn) > .015f) { p.curDyn += clampf(want - p.curDyn, -.04f, .04f); Sheet o; sheet(p.in, (float)p.key, p.curDyn, o); std::memcpy(p.to.lv, o.lv, sizeof o.lv); std::memcpy(p.to.air, o.air, sizeof o.air); }
+        /* loudness of this moment in dB around the note */
+        float body = (reed ? 1.0f : 1.7f) * sv * vb + life * (.55f * p.slow + .10f * p.mid) - 5.f * p.dip * (p.x < 1 ? 1 : .4f) - 1.2f * (1 - std::exp(-p.t / .5f)) * .5f;
+        float base = -20 + 19 * p.curDyn, m = smooth(p.x), e = p.env; float nyq = std::min(15000.f, sr * .42f);
+        const float hzNow = p.fFrom * std::pow(p.f / p.fFrom, smooth(p.glide));
+        for (int k = 0; k < K; ++k) {
+            p.w1[k] += p.r.bi() * .19f - p.w1[k] * dt * 9; p.w2[k] += p.r.bi() * .42f - p.w2[k] * dt * 55;     /* two walks of its own */
+            float wide = k == 0 ? .12f : std::min(1.f, .30f + .11f * k), vk = std::sin(TAU * (p.vph + p.lag[k]));
+            float lv = p.from.lv[k] + (p.to.lv[k] - p.from.lv[k]) * m + p.pk[k] + base + body * p.slope[k] + (vk - vb) * .5f * sv * p.slope[k] * (k ? 1 : 0) + life * wide * (2.7f * p.w1[k] + 2.3f * p.w2[k]) - 1.6f * s.warm * std::log2(1.f + k) * .5f;
+            /* the tone builds from the bottom: the more breath, the more overtones have joined */
+            float ek = std::pow(std::max(e, 1e-5f), 1 + (reed ? .10f : .16f) * k); if (!reed && k == 1) ek += .5f * std::exp(-p.t / (.03f * low)) * p.vel * e;
+            float g = std::pow(10.f, lv / 20) * ek, hz = hzNow * (k + 1); g *= clampf((nyq - hz) / 2500, 0, 1);
+            p.da[k] = (g - p.a[k]) / CB; }
+        /* pitch: in tune, alive */
+        float cents = life * (2.2f * p.jit + 2.4f * p.slow + .8f * clampf(p.jit2, -2, 2)) + (reed ? 5.5f : 9.f) * sv * vb - (reed ? 14 : 22) * std::exp(-p.t / (.026f * low)) * (1.2f - .6f * p.vel) - 9 * p.dip * .5f + (p.gate ? 0 : -9 * (1 - e));
+        p.inc = hzNow * std::exp2(cents / 1200) / sr;
+        /* the air: a moment before the tone, a puff at the tongue, always there underneath */
+        p.press += ((p.gate ? 1.f : 0.f) - p.press) * (1 - std::exp(-dt / (p.gate ? .008f : .05f))); p.chiff *= std::exp(-dt / (.030f * std::sqrt(low)));
+        for (int b = 0; b < 6; ++b) { float lv = p.from.air[b] + (p.to.air[b] - p.from.air[b]) * m + base + 26 * (s.air - .5f) * .7f + .9f * body + (reed ? -7 : 1) + (b == 5 ? -3 * s.warm : 0);
+            float hit = (reed ? 5.f : 9.f) * p.chiff * (b > 1 && b < 5 ? 1 : .3f) * (.4f + .8f * p.vel) + 5 * p.dip * (reed ? .4f : 1); p.ag[b] += (std::pow(10.f, (lv + hit) / 20) * p.press * (.35f + .65f * std::max(e, p.chiff)) - p.ag[b]) * .5f; }
+        if (!p.gate && p.tRel > .15f && e < 1e-4f && p.press < 1e-3f) p.on = false;
+    }
+    float tick(Solo &p) {
+        if (++p.tick >= CB) { p.tick = 0; step(p); if (!p.on) return 0; }
+        p.ph += p.inc; if (p.ph >= 1) p.ph -= 1; float w = TAU * (float)p.ph, c1 = std::cos(w), s1 = std::sin(w), c = c1, sn = s1, o = 0;
+        for (int k = 0; k < K; ++k) { p.a[k] += p.da[k]; o += p.a[k] * (c * p.c0[k] - sn * p.s0[k]); float cn = c * c1 - sn * s1; sn = sn * c1 + c * s1; c = cn; }
+        /* turbulence: rides on the wave, rings in the tube (peaks near the overtones, never a flat hiss) */
+        float n = p.r.bi(), q = 0; for (int b = 0; b < 6; ++b) q += p.bd[b].run(n) * p.ag[b] * (float)(b < 2 ? 3.2f - b : 1.6f - .2f * b) * 1.3f * AIRN[b];
+        /* no hiss on top: the deep ones are dull tubes */
+        { float w0 = p.in == A_CONTRA ? .35f : p.in == A_BASS ? .42f : .62f; p.bz += w0 * (q - p.bz); p.breathIn += w0 * (p.bz - p.breathIn); q = p.breathIn; }
+        q *= 1 + .45f * c1; float back = p.tube.read(std::max(2.f, 1 / std::max(p.inc, 1e-5f) - 1)); p.tl += .45f * (back - p.tl); float in = q + .72f * p.tl; p.tube.push(in); q = .55f * q + .42f * in;
+        /* pads closing */
+        p.thump *= .9988f; p.thv += (p.thump * n * .02f - p.thz * .0011f - p.thv * .02f); p.thz += p.thv; 
+        return o * 1.414f + q + p.thz * .02f * p.vel; }
+    static constexpr float AIRN[6] = {2.6f, 1.7f, 1.3f, 2.4f, 2.6f, .55f};
+    void render(float *L, float *R, int n) {
+        rev.set(sr, s.size, .25f, .5f, .34f); const float dry = std::cos(s.room * PI / 2), wet = std::sin(s.room * PI / 2);
+        for (int i = 0; i < n; ++i) { float l = 0, r = 0, g[3]{};
+            for (int j = 0; j < N; ++j) if (v[j].on) { float x = tick(v[j]); if (!std::isfinite(x)) { v[j].on = false; x = 0; } l += x * std::sqrt(.5f * (1 - v[j].pan)); r += x * std::sqrt(.5f * (1 + v[j].pan)); g[j % 3] += x; }
+            float el = 0, er = 0; for (int h = 0; h < 3; ++h) { float a, b; hall[h].run(g[h], a, b); if (h & 1) std::swap(a, b); el += a; er += b; }
+            l += el * (.4f + s.room); r += er * (.4f + s.room); float wl, wr; rev.run(l, r, wl, wr, 1); l = (l * dry + wl * wet) * s.volume; r = (r * dry + wr * wet) * s.volume;
+            float pk = std::max(std::fabs(l), std::fabs(r)), need = pk > .7f ? .7f / pk : 1; lt = need < lt ? need : lt + (1 - lt) * .00008f; lg += (lt - lg) * .06f; float ol = la[0][lp], orr = la[1][lp]; la[0][lp] = l; la[1][lp] = r; if (++lp >= (int)la[0].size()) lp = 0; L[i] = ol * lg; R[i] = orr * lg; } }
+};
+constexpr float Players::AIRN[6];
+}
+}

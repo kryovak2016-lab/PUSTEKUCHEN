@@ -15,15 +15,15 @@ struct Settings {
 };
 struct Player {
     Wind w; Rng r;
-    bool on = false, gate = false; int key = 60, inst = 0; float vel = .8f, breath = 0, env = 0, t = 0, tRel = 0, vph = 0, slow = 0, slowTo = 0, fast = 0, drift = 0, pan = 0, late = 0, det = 0, hz = 0, leg = 0, lvl = 0, tone1 = 0, tone2 = 0, wa = .3f;
+    bool on = false, gate = false; int key = 60, inst = 0; float vel = .8f, breath = 0, env = 0, t = 0, tRel = 0, vph = 0, slow = 0, slowTo = 0, fast = 0, drift = 0, pan = 0, late = 0, det = 0, hz = 0, leg = 0, lvl = 0, lvlS = 0, tone1 = 0, tone2 = 0, wa = .3f;
     int tick = 0; uint32_t age = 0;
 };
 struct Engine {
     Settings s; Player v[NV]; Reverb rev; float sr = 48000; uint32_t clock = 0; float expr = 1;
-    int c = 0; float dL[96]{}, dR[96]{}, h[47]; int dw = 0; float lim = 1, shake = 0;
+    int c = 0; float dL[96]{}, dR[96]{}, h[47]; int dw = 0; float lim = 1, limT = 1; std::vector<float> la[2]; int lp = 0;
     void prepare(float rate) {
         sr = rate; for (int i = 0; i < NV; ++i) { v[i].w.init(sr * 2); v[i].r.s = 0x51ed27u * (uint32_t)(i + 1); v[i].w.rng.s = 0x9e3779u * (uint32_t)(i + 3); }
-        rev.init(sr); float sum = 0;
+        la[0].assign((size_t)(sr * .003f), 0.f); la[1] = la[0]; rev.init(sr); float sum = 0;
         for (int k = 0; k < 47; ++k) { float t = k - 23.f, q = t == 0 ? 1 : std::sin(PI * .5f * t) / (PI * .5f * t); h[k] = q * (.42f + .5f * std::cos(PI * t / 23.f) + .08f * std::cos(TAU * t / 23.f)); sum += h[k]; }
         for (float &x : h) x /= sum;
     }
@@ -67,7 +67,7 @@ struct Engine {
         float cents = p.det + s.life * (2.2f * p.slow + .8f * clampf(p.drift, -2, 2)) + (reed ? 7 : 9) * vb - 14 * std::exp(-p.t / (.028f * slowKey)) * (1 - .5f * p.vel);
         float hz = f * std::exp2(cents / 1200);
         p.w.control(hz, std::max(br, .001f), 0, tune(p.inst, (float)p.key, dd), first);
-        if (first) p.w.P = 0;
+        if (first) { p.w.P = 0; p.lvlS = 0; }
         /* the first push: the player drives the big tubes harder until they speak */
         if (!reed) { float kick = std::exp(-p.t / (.10f * slowKey)); p.w.g[K_DRIVE] *= 1 + (.5f + .75f * slowKey) * kick; p.w.g[K_REFL] += (.985f - p.w.g[K_REFL]) * .8f * kick; }
         else p.w.g[K_REFL] += (.995f - p.w.g[K_REFL]) * std::exp(-p.t / .1f);
@@ -85,7 +85,7 @@ struct Engine {
                 for (auto &p : v) if (p.on) {
                     if (++p.tick >= CR) { p.tick = 0; step(p, false); if (!p.on) continue; }
                     if (p.late > 0) continue;
-                    float x = p.w.tick() * p.lvl;
+                    p.lvlS += (p.lvl - p.lvlS) * .002f; float x = p.w.tick() * p.lvlS;
                     p.tone1 += p.wa * (x - p.tone1); x = p.tone1;
                     if (!std::isfinite(x)) { p.w.clear(); x = 0; }
                     l += x * std::sqrt(.5f * (1 - p.pan)); r += x * std::sqrt(.5f * (1 + p.pan)); }
@@ -93,7 +93,8 @@ struct Engine {
             float a = 0, b = 0; for (int k = 0; k < 47; ++k) { a += dL[dw + k] * h[k]; b += dR[dw + k] * h[k]; }
             float wl, wr; rev.run(a, b, wl, wr, 1); float m = s.room;
             a = (a * std::cos(m * PI / 2) + wl * std::sin(m * PI / 2)) * s.volume; b = (b * std::cos(m * PI / 2) + wr * std::sin(m * PI / 2)) * s.volume;
-            float pk = std::max(std::fabs(a), std::fabs(b)); float g = pk > .68f ? .68f / pk : 1; lim = g < lim ? g : lim + (1 - lim) * .0001f;
-            L[i] = a * lim; R[i] = b * lim; } }
+            float pk = std::max(std::fabs(a), std::fabs(b)); float need = pk > .68f ? .68f / pk : 1;   /* looks 3 ms ahead: the gain is down before the peak, never a jump in the wave */
+            limT = need < limT ? need : limT + (1 - limT) * .00004f; lim += (limT - lim) * .035f; float oa = la[0][lp], ob = la[1][lp]; la[0][lp] = a; la[1][lp] = b; if (++lp >= (int)la[0].size()) lp = 0;
+            L[i] = oa * lim; R[i] = ob * lim; } }
 };
 }
