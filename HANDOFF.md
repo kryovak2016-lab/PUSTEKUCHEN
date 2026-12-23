@@ -4,7 +4,7 @@
 - Plugin (VST3/AU/LV2/Standalone, code Pstk) runs; with its own panel: an open case of eight 3D woodwinds whose keys follow the fingering, a dandelion that loses seeds to the breath, a grenadilla deck. PR #1 with `test` + `hold`.
 - While a group plays, POLY is lit and SOLO leads back to the solo instrument; DEEP CHOIR has no slide and no inhale, but bend and pressure for every finger. The display names the instrument when it is not the loaded sound's own (`soundInst`).
 - 10 instruments: 5 flutes (concert .. contrabass), oboe, cor anglais, bassoon, DEEP CHOIR, ENSEMBLE. SOLO binds and slides, POLY plays chords.
-- Start values: bass flute, solo, slide .6. MPE on: bend 48 semitones, pressure = breath and speed of the slide.
+- Start values: bass flute, solo. SLIDE is off in every sound (decided 23.12.2026), the knob stays. MPE on: bend 48 semitones, pressure = breath and speed of the slide.
 
 ## Decided
 - The panel's look is approved (23.12.2026): keep it, only add to it.
@@ -26,8 +26,6 @@
 - The layout stands twice: front.py and src/PluginEditor.cpp. `Case` mixes three pictures per key and lights the chosen instrument by `who0..2.png`; fingerings in `Case::fingers`.
 
 ## Open
-- NOT to be released before a clear "raus": PR #1 stays a draft with `hold`.
-- Feedback on test version 4 (sound: slide under the fingers, amount of air, life of the reeds, which low flutes stay).
-- The independent check is done and its findings are fixed; Mac, Windows and Linux build. Then: ready, take `hold` off, release 1.0. The sounds DEEP CHOIR, ENSEMBLE and BASSOON are the three SIGNATURE sounds.
+- Sound approved 23.12.2026; released as 1.0 (all low flutes stay).
 - Homepage: branch `pustekuchen-1.0` there holds the card and the manual; merge it with the release and run `gen_index.py`. Discord follows by itself.
 - Not checked: a real MPE keyboard, a DAW, Mac.

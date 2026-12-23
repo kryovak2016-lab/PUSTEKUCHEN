@@ -18,7 +18,7 @@ struct Def { const char *id, *name; float lo, hi, def; const char *unit; };
 inline const Def DEF[NPARAM] = {
     { "inst", "INSTRUMENT", 0, NINSTR - 1, pk::alive::A_BASS, "" }, { "mode", "MODE", 0, 1, 0, "" },
     { "air", "AIR", 0, 1, .55f, "" }, { "life", "LIFE", 0, 1, .5f, "" }, { "vib", "VIBRATO", 0, 1, .55f, "" }, { "rate", "RATE", 3, 7, 4.9f, "Hz" },
-    { "slide", "SLIDE", 0, 1, .6f, "" }, { "inhale", "INHALE", 0, 1, .4f, "" }, { "warm", "WARM", 0, 1, .5f, "" },
+    { "slide", "SLIDE", 0, 1, 0, "" }, { "inhale", "INHALE", 0, 1, .4f, "" }, { "warm", "WARM", 0, 1, .5f, "" },
     { "room", "ROOM", 0, 1, .3f, "" }, { "size", "SIZE", 0, 1, .46f, "" }, { "vol", "VOLUME", -30, 12, 0, "dB" }, { "mpe", "MPE", 0, 1, 1, "" } };
 struct Set { int p; float v; };
 struct Preset { const char *name; std::vector<Set> set; };
