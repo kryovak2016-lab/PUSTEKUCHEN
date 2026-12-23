@@ -18,10 +18,13 @@
 - Test: `cmake -B build-tools -DPK_TOOLS=ON`, target `pk_test [picture dir]`: start values, tuning at 44.1/48/96 kHz, slides, MPE, wild playing, state.
 
 ## Panel
+- Section zoom: `src/SectionZoom.h` (the usual one, at most 2.4 times), `Panel::sections`; the front is made a second time, larger, while zoomed (`Panel::fit`, `Look`).
+- Tooltips and manual text are generated: homepage `tools/manuals/content.py`, then `tips.py` and `mantext.py`. Do not edit `TipsText.h` / `ManualText.h`.
 - `tools/design/winds.py` (open|half|closed|ids|seeds|map), `front.py` (panel|knob), then `assets.py RENDERDIR ../../res/gui` (also writes `src/Keys.h`). `pip install bpy scipy`, about 60 minutes on two cores (100 %, 72 samples; knob 40).
 - The layout stands twice: front.py and src/PluginEditor.cpp. `Case` mixes three pictures per key and lights the chosen instrument by `who0..2.png`; fingerings in `Case::fingers`.
 
 ## Open
-- Feedback on the listening version; which low flutes stay; amount of air.
-- NEXT: section zoom, welcome card, full manual, icon (own colour, SWTD logo, short name). Then 3 SIGNATURE presets (after the feedback on the sound), homepage card, release 1.0 (`[major]`).
+- Feedback on test version 3 (sound: slide under the fingers, amount of air, life of the reeds, which low flutes stay).
+- NEXT, after the okay: independent check, remove `test` (the full build, Mac too), then `hold`: release 1.0. The sounds DEEP CHOIR, ENSEMBLE and BASSOON are the three SIGNATURE sounds.
+- Homepage: branch `pustekuchen-1.0` there holds the card and the manual; merge it with the release and run `gen_index.py`. Discord follows by itself.
 - Not checked: a real MPE keyboard, a DAW, Mac.

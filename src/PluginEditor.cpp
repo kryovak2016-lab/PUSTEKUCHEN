@@ -41,10 +41,10 @@ void Control::wear(int size)
 void Control::paint(juce::Graphics &g)
 {
     auto *pr = panel.proc.param(param); const float n = pr->getValue();
-    if (!panel.knob.empty()) {
-        if (!made.isValid() || std::abs(n - drawn) > 1e-5f || madeFor != panel.knobSize) {      /* between two pictures of the turn: both, by their share */
-            drawn = n; madeFor = panel.knobSize; const float p = n * (FRAMES - 1); const int a = juce::jlimit(0, FRAMES - 2, (int)p); const int m = juce::roundToInt((p - (float)a) * 256), u = juce::roundToInt(shade * 256);
-            const auto &A = panel.knob[(size_t)a], &B = panel.knob[(size_t)a + 1];
+    if (!panel.look().knob.empty()) {
+        if (!made.isValid() || std::abs(n - drawn) > 1e-5f || madeFor != panel.look().knobSize) {      /* between two pictures of the turn: both, by their share */
+            drawn = n; madeFor = panel.look().knobSize; const float p = n * (FRAMES - 1); const int a = juce::jlimit(0, FRAMES - 2, (int)p); const int m = juce::roundToInt((p - (float)a) * 256), u = juce::roundToInt(shade * 256);
+            const auto &A = panel.look().knob[(size_t)a], &B = panel.look().knob[(size_t)a + 1];
             made = juce::Image(juce::Image::ARGB, madeFor, madeFor, false, juce::SoftwareImageType());
             { juce::Image::BitmapData o(made, juce::Image::BitmapData::writeOnly), x(A, juce::Image::BitmapData::readOnly), y(B, juce::Image::BitmapData::readOnly);
             for (int r = 0; r < madeFor; r++) { auto *d = o.getLinePointer(r); auto *s = x.getLinePointer(r); auto *t = y.getLinePointer(r);
@@ -229,14 +229,30 @@ Panel::Panel(PustekuchenProcessor &p) : proc(p), window(*this)
     entry.onReturnKey = [this] { done(true); }; entry.onEscapeKey = [this] { done(false); }; addChildComponent(entry);
     startTimerHz(60);
 }
-void Panel::fit(double s)
+/* a section: the knobs under its name, the name itself is the click */
+std::vector<szoom::Section> Panel::sections()
 {
-    if (std::abs(s - px) < 1e-4) return;
-    px = s; auto at = [s](int v) { return juce::jmax(1, juce::roundToInt(v * s)); };
-    window.fit(at(WINDOW.getWidth()), at(WINDOW.getHeight())); back = pics::image(pics::sized("panel_jpg", at(W), at(H)));
-    knobSize = at(KNOB); knob.clear(); for (int i = 0; i < FRAMES; i++) knob.emplace_back(juce::Image::ARGB, knobSize, knobSize, true, juce::SoftwareImageType());
+    std::vector<szoom::Section> v; const float w = 1400.0f / 12;
+    for (auto q : { std::pair<int, int> { 0, 1 }, { 2, 4 }, { 5, 6 }, { 7, 7 }, { 8, 9 }, { 10, 11 } }) {
+        const float x = 50 + w * (float)q.first, wide = w * (float)(q.second - q.first + 1);
+        v.push_back({ { x + 2, 722, wide - 4, 194 }, juce::Rectangle<float>(x, 722, wide, 26).withSizeKeepingCentre(116, 26) }); }
+    return v;
+}
+void Panel::fit(double s, double near)
+{
+    auto at = [s](int v) { return juce::jmax(1, juce::roundToInt(v * s)); }; bool changed = zoomed != (near > 0); zoomed = near > 0; near = juce::jmin(near, 2.0);
+    if (std::abs(s - plain.px) > 1e-4) { window.fit(at(WINDOW.getWidth()), at(WINDOW.getHeight())); make(plain, s); changed = true; }
+    if (zoomed && near <= s) near = s;
+    if (zoomed && std::abs(near - closer.px) > 1e-4) { make(closer, near); changed = true; }
+    if (changed) repaint();
+}
+void Panel::make(Look &l, double s)
+{
+    auto at = [s](int v) { return juce::jmax(1, juce::roundToInt(v * s)); }; l.px = s; auto &knob = l.knob;
+    l.back = pics::image(pics::sized("panel_jpg", at(W), at(H)));
+    const int knobSize = l.knobSize = at(KNOB); knob.clear(); for (int i = 0; i < FRAMES; i++) knob.emplace_back(juce::Image::ARGB, knobSize, knobSize, true, juce::SoftwareImageType());
     const auto sheet = pics::unpack(pics::load("knobs_jpg")), mask = pics::unpack(pics::load("knobs_alpha_png")); const int q = mask.w;
-    auto make = [&](const std::vector<uint8_t> &src, int from, juce::Image &to) {      /* RGBA, premultiplied, scaled */
+    auto put = [&](const std::vector<uint8_t> &src, int from, juce::Image &to) {      /* RGBA, premultiplied, scaled */
         std::vector<uint8_t> r((size_t)(to.getWidth() * to.getHeight() * 4)); pics::scale(src.data(), from, from, from * 4, r.data(), to.getWidth(), to.getHeight(), 4);
         juce::Image::BitmapData b(to, juce::Image::BitmapData::writeOnly); const uint8_t *c = r.data();
         for (int y = 0; y < to.getHeight(); y++) for (int x = 0; x < to.getWidth(); x++, c += 4) ((juce::PixelARGB *)b.getPixelPointer(x, y))->setARGB(c[3], juce::jmin(c[0], c[3]), juce::jmin(c[1], c[3]), juce::jmin(c[2], c[3]));
@@ -244,13 +260,12 @@ void Panel::fit(double s)
     pics::each(FRAMES, [&](int i) {
         std::vector<uint8_t> t((size_t)(q * q * 4)); const int ox = i % 12 * q, oy = i / 12 * q;
         for (int y = 0; y < q; y++) for (int x = 0; x < q; x++) { const uint8_t *c = &sheet.p[(size_t)(((oy + y) * sheet.w + ox + x) * 3)]; uint8_t *o = &t[(size_t)((y * q + x) * 4)]; const int a = mask.p[(size_t)((y * q + x) * 3)]; for (int k = 0; k < 3; k++) o[k] = (uint8_t)(c[k] * a / 255); o[3] = (uint8_t)a; }
-        make(t, q, knob[(size_t)i]);
+        put(t, q, knob[(size_t)i]);
     });
-    repaint();
 }
 void Panel::paint(juce::Graphics &g)
 {
-    if (back.isValid()) g.drawImage(back, getLocalBounds().toFloat()); else g.fillAll(Colour(0xff0b0a0a));
+    if (const auto &back = look().back; back.isValid()) g.drawImage(back, getLocalBounds().toFloat()); else g.fillAll(Colour(0xff0b0a0a));
     { const juce::Rectangle<float> m(71, 641, 242, 32); g.setGradientFill(juce::ColourGradient(Colour(0xff131211), m.getCentreX(), m.getCentreY(), Colour(0xff080808), m.getX(), m.getY(), true)); g.fillRoundedRectangle(m, 4); }
     if (tag.isValid()) { g.setOpacity(0.86f); g.drawImage(tag, juce::Rectangle<float>(80, 645, 156, 24), juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
     const auto r = DISPLAY.toFloat(); g.setGradientFill(juce::ColourGradient(Colour(0xff151107), r.getCentreX(), r.getCentreY(), Colour(0xff080604), r.getX(), r.getY(), true)); g.fillRoundedRectangle(r, 4);
@@ -328,9 +343,9 @@ void Panel::tick(float dt)
 }
 void Panel::timerCallback() { const double now = juce::Time::getMillisecondCounterHiRes(); const float dt = last > 0 ? (float)juce::jlimit(0.001, 0.05, (now - last) * 0.001) : 0.016f; last = now; tick(dt); }
 
-PustekuchenEditor::PustekuchenEditor(PustekuchenProcessor &p) : AudioProcessorEditor(p), panel(p), proc(p)
+PustekuchenEditor::PustekuchenEditor(PustekuchenProcessor &p) : AudioProcessorEditor(p), panel(p), zoom(*this, panel, Panel::W, Panel::H, Colour(0xffffcf5c), Colour(0xffffcf5c)), proc(p)
 {
-    addAndMakeVisible(panel);
+    addAndMakeVisible(panel); zoom.setSections(Panel::sections());
     setResizable(true, true); setResizeLimits(Panel::W * 2 / 5, Panel::H * 2 / 5, Panel::W * 2, Panel::H * 2); getConstrainer()->setFixedAspectRatio((double)Panel::W / Panel::H);
     const bool kept = proc.uiScale > 0.1; double s = kept ? proc.uiScale : winsize::last(0);
     if (auto *d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) { const auto a = d->userArea; const double part = s > 0.1 ? 0.92 : 0.70, most = juce::jmin(a.getWidth() * part / Panel::W, a.getHeight() * part / Panel::H); s = s > 0.1 ? juce::jmin(s, most) : juce::jmin(1.0, most); }
@@ -344,6 +359,11 @@ PustekuchenEditor::PustekuchenEditor(PustekuchenProcessor &p) : AudioProcessorEd
         else if (&c == &panel) f.label = panel.at(at);
         return f; });
     values = std::make_unique<swtd::ValueEntry>(this, *tips);
+    welcome::firstRun("PUSTEKUCHEN", false);
+    if (welcome::pending("PUSTEKUCHEN")) {
+        welcome::Card::Info i; i.plugin = "PUSTEKUCHEN"; i.title = "Pustekuchen"; i.signature = { "DEEP CHOIR", "ENSEMBLE", "BASSOON" }; i.glow = Colour(0xffffcf5c);
+        card = std::make_unique<welcome::Card>(i); card->onClose = [me = juce::Component::SafePointer<PustekuchenEditor>(this)] { if (me != nullptr) me->card.reset(); }; addAndMakeVisible(*card); card->setBounds(getLocalBounds());
+    }
 }
 PustekuchenEditor::~PustekuchenEditor() { stopTimer(); if (proc.uiScale > 0.1) winsize::remember(proc.uiScale); }
 double PustekuchenEditor::wanted() const
@@ -351,9 +371,14 @@ double PustekuchenEditor::wanted() const
     double screen = 1; if (auto *d = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds())) screen = d->scale;
     return juce::jlimit(0.3, 2.5, (double)getWidth() / Panel::W * screen * (double)juce::jmax(0.1f, juce::Component::getApproximateScaleFactorForComponent(this)));
 }
-void PustekuchenEditor::timerCallback() { panel.fit(wanted()); startTimer(700); }      /* also when the window moves to a screen with other pixels */
+void PustekuchenEditor::timerCallback()      /* also when the window moves to a screen with other pixels */
+{
+    const double s = wanted(), near = zoom.zoomedSection() < 0 ? 0.0 : s * panel.getTransform().mat00 * Panel::W / juce::jmax(1, getWidth());
+    if (std::abs(near - nearBefore) < 1e-4) panel.fit(s, near);      /* (under way to a section: wait) */
+    nearBefore = near; startTimer(150);
+}
 void PustekuchenEditor::resized()
 {
-    const float s = (float)getWidth() / (float)Panel::W; panel.setTransform(juce::AffineTransform::scale(s)); panel.setTopLeftPosition(0, 0);
+    const float s = (float)getWidth() / (float)Panel::W; panel.setTopLeftPosition(0, 0); zoom.resized(); if (card != nullptr) card->setBounds(getLocalBounds());
     if (ready) { proc.uiScale = s; startTimer(160); }       /* while it is drawn larger the pictures only stretch */
 }

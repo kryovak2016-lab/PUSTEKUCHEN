@@ -7,6 +7,8 @@
 #include "Pictures.h"
 #include "SwtdKofi.h"
 #include "SwtdHelp.h"
+#include "SwtdWelcome.h"
+#include "SectionZoom.h"
 
 namespace pk_ui {
 class Panel;
@@ -78,7 +80,8 @@ public:
     void askName();
     juce::String at(juce::Point<int>) const;
     juce::String soundName() const { const auto u = proc.userName(); return u.isNotEmpty() ? u : proc.getProgramName(proc.program); }
-    void fit(double scale);
+    void fit(double scale, double near = 0);     /* near: the size under a section zoom, 0: none */
+    static std::vector<szoom::Section> sections();
     void show(int p); void say(const juce::String &t, double ms = 1300);
     void choose(int inst);                  /* the same again: back to the solo instrument */
     void tick(float dt);
@@ -86,8 +89,12 @@ public:
     juce::OwnedArray<Control> controls; juce::OwnedArray<Pearl> pearls;
     Case window;
     swtd::KofiButton kofi; Help help { "pustekuchen" };
-    juce::Image back, tag; std::vector<juce::Image> knob; double px = 0; int knobSize = 0; juce::Typeface::Ptr face;
+    struct Look { juce::Image back; std::vector<juce::Image> knob; int knobSize = 0; double px = 0; };      /* the front, made for one size */
+    const Look &look() const { return zoomed && closer.px > 0 ? closer : plain; }
+    juce::Image tag; juce::Typeface::Ptr face;
 private:
+    static void make(Look &, double s);
+    Look plain, closer; bool zoomed = false;
     void timerCallback() override;
     void menu(); void done(bool keep);
     juce::TextEditor entry; int shown = -1, lastSolo = pk::alive::A_BASS; juce::String seen, note; double noteEnd = 0, last = 0;
@@ -100,12 +107,14 @@ public:
     ~PustekuchenEditor() override;
     void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0b0a0a)); }
     void resized() override;
-    void sharp() { stopTimer(); timerCallback(); }
+    void sharp() { stopTimer(); timerCallback(); timerCallback(); }
     pk_ui::Panel panel;
+    szoom::Driver zoom;                      /* (after the panel: gone before it) */
+    juce::Component *welcomeCard() const { return card.get(); }
 private:
     void timerCallback() override;
-    std::unique_ptr<swtd::Tips> tips; std::unique_ptr<swtd::ValueEntry> values;
+    std::unique_ptr<swtd::Tips> tips; std::unique_ptr<swtd::ValueEntry> values; std::unique_ptr<welcome::Card> card;
     double wanted() const;
-    PustekuchenProcessor &proc; bool ready = false;
+    PustekuchenProcessor &proc; bool ready = false; double nearBefore = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PustekuchenEditor)
 };
