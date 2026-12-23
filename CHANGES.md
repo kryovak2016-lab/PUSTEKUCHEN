@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Chords breathe freely: the protection against peaks no longer squeezes them, in POLY, DEEP CHOIR and ENSEMBLE, also with a lot of room
+- Chord sounds are quieter for it; turn VOLUME up if you want them louder
+
 ## 1.2
 - ENSEMBLE plays whole chords all the way up: every key you hold on top gets a flute of its own, a single line stays one bound solo flute
 - ENSEMBLE: the alto flutes in the middle no longer come in louder than the choir below them
