@@ -64,6 +64,7 @@ public:
     int fingered(int i) const { return noteShown[i].load(); }           /* and the note its fingers hold, -1: none */
     juce::String userName() const { const juce::ScopedLock l(nameLock); return user; }
     void setUserName(const juce::String &n) { const juce::ScopedLock l(nameLock); user = n; }
+    float passed() const { return juce::jmin(solo.guard.g, group.guard.g, juce::jmin(top.guard.g, choir.guard.g)) * guard.g; }      /* what the guards let through, 1: everything */
     double uiScale = 0.0;
     std::atomic<int> program { 0 }, soundInst { pk::alive::A_BASS };      /* the loaded sound, and the instrument it was made with */
     juce::AudioProcessorValueTreeState apvts;

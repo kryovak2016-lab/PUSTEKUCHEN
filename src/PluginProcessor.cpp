@@ -37,7 +37,7 @@ void PustekuchenProcessor::prepareToPlay(double sr, int block)
 {
     solo = al::Players(); group = al::Players(); top = al::Players(); choir = pk::Engine();
     solo.prepare((float)sr); group.prepare((float)sr); top.prepare((float)sr); choir.prepare((float)sr); solo.s.mono = true; group.s.mono = top.s.mono = false;
-    choir.s.volume = .6f; choir.s.spread = .9f;
+    choir.s.volume = .33f; choir.s.spread = .9f;
     nheld = 0; soloNote = -1; pedal = false; std::fill(std::begin(waits), std::end(waits), false); std::fill(std::begin(isDown), std::end(isDown), false);
     cc2 = cc11 = 1; wheel = press1 = 0; swell = 0; guard.prepare((float)sr, .74f); untilControls = 0; vol = juce::Decibels::decibelsToGain(value(VOL), -30.0f);
     instNow = juce::roundToInt(value(INST)); polyNow = value(MODE) > .5f;
@@ -47,7 +47,9 @@ void PustekuchenProcessor::controls()
 {
     auto g = [](float &a, float b) { a += (b - a) * .10f; };
     /* one player at full breath stays under the guard; in the ensemble the line has to stand above the choir */
-    solo.s.volume = instNow == ENSEMBLE ? .64f : .30f; group.s.volume = instNow == ENSEMBLE ? .42f : .30f; top.s.volume = .52f;
+    /* chords add up: POLY and the groups are set so that six keys still pass the guard, else it squeezes them and the room pumps */
+    const float full = juce::Decibels::decibelsToGain(-8.f * juce::jmax(0.f, solo.s.room - .3f));      /* (much room is also much louder) */
+    solo.s.volume = instNow == ENSEMBLE ? .272f : .30f * full; group.s.volume = instNow == ENSEMBLE ? .179f : .16f * full; top.s.volume = .221f; choir.s.volume = instNow == ENSEMBLE ? .255f : .33f;
     join();
     const float target = juce::jlimit(0.f, 1.f, cc2 * cc11); g(exprNow, target);
     for (auto *q : { &solo, &group, &top }) { auto &s = q->s; g(s.air, value(AIR)); g(s.life, value(LIFE)); g(s.vib, juce::jmin(1.2f, value(VIB) + wheel * .7f)); g(s.vibHz, value(RATE)); s.slide = value(SLIDE); s.inhale = value(INHALE); g(s.warm, value(WARM)); g(s.room, value(ROOM)); g(s.size, value(SIZE)); q->expr = exprNow; q->push = press1; q->mpe = value(MPE) > .5f; }
