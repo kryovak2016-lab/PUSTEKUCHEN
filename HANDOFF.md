@@ -1,0 +1,10 @@
+# HANDOFF - PUSTEKUCHEN
+Stand 23.12.2026, Branch `test/first-sound`: Klangkern steht, Hörrunde 1 ist raus. Noch kein Plugin, keine GUI.
+- Holzbläser, komplett berechnet. Wunsch: Klang wie SAUNA, aber facettenreicher; Querflöte, Oboe, tiefe Bassflöten; keine Piccolo; perfekt gestimmt; echter Windcharakter. Nicht höhenlastig.
+- `dsp/wind.h` ein Rohr (JET = Flöte, REED = Doppelrohrblatt auf Konus), `tones.h` 6 Instrumente (Flute, Alto, Bass, Contrabass, Oboe, Cor anglais), `engine.h` Spieler (Atem, Zunge, Klappen, Legato, Vibrato), `room.h` Hall aus SAUNA, `tuning.inc` Längentabelle je Taste und Blasdruck (von `tools/calibrate.cpp`).
+- **Nach jeder Änderung an wind.h/tones.h calibrate neu laufen lassen** (aus dem Repo-Ordner), sonst stimmt nichts.
+- Messfalle: Phasenmessung mit großem Abstand ist um Vielfache von 20 Hz mehrdeutig. Immer mit `tools/cents.py` (FFT-Spitze) gegenprüfen.
+- Stand der Prüfung: Median < 0,5 Cent, schlechteste Taste 4 Cent; 240 Legato-Sprünge ohne Umkippen. Tabelle gilt für 48 kHz (Rohr rechnet mit 96 kHz); andere Raten noch prüfen.
+- Messvorlage: VSCO 2 CE (CC0), nur gemessen, nichts davon im Plugin.
+- Die tools/*.py haben noch feste Pfade aus dem ersten Chat.
+- Nächste Schritte: Hörfeedback, dann Plugin-Gerüst aus SAUNA/NACHTEULE (Workflows zuerst auf main), GUI. Schwester HEILIGS BLECHLE übernimmt Spieler, Raum und Stimmtabelle.
