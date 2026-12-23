@@ -20,11 +20,11 @@ struct Player {
 };
 struct Engine {
     Settings s; Player v[NV]; Reverb rev; float sr = 48000; uint32_t clock = 0; float expr = 1; float blown[17], bend[17]{}, bendAll = 0; /* breath and bend of each finger (MPE channels 2-16) */ int still = 0; bool clean = false;
-    int c = 0; float dL[96]{}, dR[96]{}, h[47]; int dw = 0; float lim = 1, limT = 1; std::vector<float> la[2]; int lp = 0;
+    int c = 0; float dL[96]{}, dR[96]{}, h[47]; int dw = 0; Guard guard;
     void prepare(float rate) {
         for (float &x : blown) x = 1;
         sr = rate; for (int i = 0; i < NV; ++i) { v[i].w.init(sr * 2); v[i].r.s = 0x51ed27u * (uint32_t)(i + 1); v[i].w.rng.s = 0x9e3779u * (uint32_t)(i + 3); }
-        la[0].assign((size_t)(sr * .003f), 0.f); la[1] = la[0]; rev.init(sr); float sum = 0;
+        guard.prepare(sr, .68f); rev.init(sr); float sum = 0;
         for (int k = 0; k < 47; ++k) { float t = k - 23.f, q = t == 0 ? 1 : std::sin(PI * .5f * t) / (PI * .5f * t); h[k] = q * (.42f + .5f * std::cos(PI * t / 23.f) + .08f * std::cos(TAU * t / 23.f)); sum += h[k]; }
         for (float &x : h) x /= sum;
     }
@@ -79,7 +79,7 @@ struct Engine {
         if (!p.gate && p.tRel > .5f + 60 / f) { p.on = false; }
     }
     void render(float *L, float *R, int n) {
-        bool any = false; for (auto &p : v) any |= p.on; if (any) still = 0; else if (still > (int)(sr * .4f)) { if (!clean) { rev.clear(); clean = true; } std::fill(L, L + n, 0.f); std::fill(R, R + n, 0.f); return; }
+        bool any = false; for (auto &p : v) any |= p.on; if (any) still = 0; else if (still > (int)(sr * .4f)) { if (!clean) { rev.clear(); guard.clear(); clean = true; } std::fill(L, L + n, 0.f); std::fill(R, R + n, 0.f); return; }
         clean = false;
         rev.set(sr, s.size, .3f, .5f, .32f);
         for (int i = 0; i < n; ++i) {
@@ -96,8 +96,6 @@ struct Engine {
             float a = 0, b = 0; for (int k = 0; k < 47; ++k) { a += dL[dw + k] * h[k]; b += dR[dw + k] * h[k]; }
             float wl, wr; rev.run(a, b, wl, wr, 1); float m = s.room;
             a = (a * std::cos(m * PI / 2) + wl * std::sin(m * PI / 2)) * s.volume; b = (b * std::cos(m * PI / 2) + wr * std::sin(m * PI / 2)) * s.volume;
-            float pk = std::max(std::fabs(a), std::fabs(b)); float need = pk > .68f ? .68f / pk : 1;   /* looks 3 ms ahead: the gain is down before the peak, never a jump in the wave */
-            limT = need < limT ? need : limT + (1 - limT) * .00004f; lim += (limT - lim) * .035f; float oa = la[0][lp], ob = la[1][lp]; la[0][lp] = a; la[1][lp] = b; if (++lp >= (int)la[0].size()) lp = 0;
-            L[i] = oa * lim; R[i] = ob * lim; if (std::fabs(L[i]) + std::fabs(R[i]) > 2e-6f) still = 0; else ++still; } }
+            guard.run(a, b); L[i] = a; R[i] = b; if (std::fabs(L[i]) + std::fabs(R[i]) > 2e-6f) still = 0; else ++still; } }
 };
 }
