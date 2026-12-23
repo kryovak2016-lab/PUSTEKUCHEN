@@ -2,7 +2,7 @@ sys_path=0
 import sys,random
 import play2 as Q
 import play as T
-from play2 import FL,AL,BA,CB,OB,CO,HE,FA
+from play2 import FL,AL,BA,KA,CB,OB,CO,HE,FA
 from demo_util import *
 rnd=random.Random(5)
 def song(t0,notes,inst=-1,breaths=True):
@@ -24,7 +24,7 @@ def song(t0,notes,inst=-1,breaths=True):
             t+=d;u+=n[0]
         t+=rest
     return ev,sorted(cv),t
-def solo(name,notes,inst,t0=.5,tail=3.5,**k):
+def solo(name,notes,inst,t0=.5,tail=3.6,**k):
     ev,cv,t=song(t0,notes);o=dict(inst=inst,vib=.55,room=.3,size=.46,mono=1,life=.5,air=.5);o.update(k);x=Q.render(ev,t+tail,curve=cv,**o)
     if name: save(name,x)
     return x
@@ -36,7 +36,7 @@ if __name__=='__main__':
     ch=[(38,45,53,57,60),(34,46,53,57,62),(31,43,50,58,62),(33,45,52,55,61),(26,38,50,57,65)];ev=[];t=.2
     for i,c in enumerate(ch):
         D=4.6 if i<4 else 7
-        for j,k in enumerate(c): ev.append((t+.05*j,D-.25,k,.62+.05*(j==4),CB if j<2 else BA if j<4 else AL))
+        for j,k in enumerate(c): ev.append((t+.05*j,D-.25,k,.62+.05*(j==4),T.CB if j<2 else T.BA if j<4 else T.AL))
         t+=D
     sw=lambda T_,lo,hi,per:[(q,lo+(hi-lo)*(.5-.5*np.cos(2*np.pi*q/per))) for q in np.arange(0,T_,.1)]
     if w in('all','2'): save('2 Tiefer Floetenchor SIGNATURE ohne Knackser',T.render(ev,34,vib=.3,air=.55,room=.42,size=.58,spread=.9,life=.7,vol=.6,curve=sw(34,.66,1,4.6)))
@@ -50,7 +50,7 @@ if __name__=='__main__':
     if w in('all','6'):
         # five parts, each one player who binds his line and keeps a common note; low ones the first engine, above them the new one
         prog=[(26,38,50,57,65),(34,41,50,58,62),(29,41,48,57,60),(24,36,52,55,64),(26,38,50,57,65)];Ds=[4.8,4.8,4.8,4.8,7.5];N=36*48000;mixd=np.zeros((N,2))
-        for j,(ins,eng,g,p) in enumerate(((CB,T,.75,0),(CB,T,.6,-.25),(BA,T,.55,.3),(BA,Q,.5,-.5),(AL,Q,.42,.5))):
+        for j,(ins,eng,g,p) in enumerate(((T.CB,T,.75,0),(T.CB,T,.6,-.25),(T.BA,T,.55,.3),(BA,Q,.5,-.5),(AL,Q,.42,.5))):
             ev=[];t=.2+.03*j;i=0
             while i<5:
                 k=prog[i][j];d=Ds[i];n=i
