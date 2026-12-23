@@ -140,7 +140,7 @@ void Case::fingers(int inst, int note, bool c[14])
 }
 void Case::fit(int wd, int h)
 {
-    pics::Rgb m[3]; pics::each(6, [&](int i) { if (i < 3) state[i] = pics::sized("winds" + juce::String(i) + "_jpg", wd, h); else m[i - 3] = pics::sized("who" + juce::String(i - 3) + "_png", wd, h); });
+    pics::Rgb m[3]; pics::each(6, [&](int i) { if (i < 3) state[i] = pics::sized(Panel::skinPicture(panel.skin, "winds") + juce::String(i) + "_jpg", wd, h); else m[i - 3] = pics::sized("who" + juce::String(i - 3) + "_png", wd, h); });
     const size_t n = (size_t)(wd * h); a.assign(n, 0); b.assign(n, 0); w.assign(n, 255); for (auto &r : row) { r.x0 = wd; r.y0 = h; r.x1 = r.y1 = 0; }
     for (int y = 0; y < h; y++) for (int x = 0; x < wd; x++) {      /* the two that share a pixel, and how */
         const size_t at = (size_t)(y * wd + x); int p = 0, q = 0, vp = -1, vq = -1; for (int i = 0; i < ROWS; i++) { const int v = m[i / 3].p[at * 3 + (size_t)(i % 3)]; if (v > vp) { q = p; vq = vp; p = i; vp = v; } else if (v > vq) { q = i; vq = v; } }
@@ -232,6 +232,8 @@ Panel::Panel(PustekuchenProcessor &p) : proc(p), window(*this)
     for (int i = 0; i < 10; i++) { auto *c = controls.add(new Control(*this, rowK[i])); c->setBounds(col(i + 1) + 7 - KNOB / 2, YK + 7 - KNOB / 2, KNOB, KNOB); addAndMakeVisible(c); }
     help.withManual(kManual, "PUSTEKUCHEN"); help.setBounds(244, 647, 28, 28); addAndMakeVisible(help); kofi.setBounds(280, 647, 28, 28); addAndMakeVisible(kofi);
     tag = pics::load("swtdr34mztag_png");
+    skin = juce::jlimit(0, (int)std::size(SKINS) - 1, winsize::kept("skin", 0));
+    skinButton.setBounds(322, 649, 24, 24); skinButton.onClick = [this] { skinMenu(); }; addAndMakeVisible(skinButton);
     entry.setBounds(NAME.reduced(2, 2)); entry.setFont(juce::Font(juce::FontOptions(face)).withHeight(20)); entry.setJustification(juce::Justification::centred); entry.setInputRestrictions(24); entry.setSelectAllWhenFocused(true); entry.setTextToShowWhenEmpty("NAME", AMBER.withAlpha(0.4f));
     entry.setColour(juce::TextEditor::backgroundColourId, Colour(0xff17130a)); entry.setColour(juce::TextEditor::outlineColourId, AMBER.withAlpha(0.5f)); entry.setColour(juce::TextEditor::focusedOutlineColourId, AMBER); entry.setColour(juce::TextEditor::textColourId, INK); entry.setColour(juce::TextEditor::highlightColourId, AMBER.withAlpha(0.35f)); entry.setColour(juce::TextEditor::highlightedTextColourId, juce::Colours::white);
     entry.onReturnKey = [this] { done(true); }; entry.onEscapeKey = [this] { done(false); }; addChildComponent(entry);
@@ -246,18 +248,44 @@ std::vector<szoom::Section> Panel::sections()
         v.push_back({ { x + 2, 722, wide - 4, 194 }, juce::Rectangle<float>(x, 722, wide, 26).withSizeKeepingCentre(116, 26) }); }
     return v;
 }
+/* the picture's name in BinaryData: skin_oil_panel.jpg is skin_oil_panel */
+juce::String Panel::skinPicture(int n, const char *part)
+{
+    const juce::String f = SKINS[n].file; return f.isEmpty() ? juce::String(part) : "skin_" + f + "_" + part;
+}
+void Panel::setSkin(int n)
+{
+    n = juce::jlimit(0, (int)std::size(SKINS) - 1, n); if (n == skin) return;
+    skin = n; winsize::keep("skin", n);
+    plain.px = closer.px = 0; if (lastS > 0) fit(lastS, lastNear);
+    say(juce::String("SKIN   ") + SKINS[n].name);
+}
+void Panel::skinMenu()
+{
+    juce::PopupMenu m; m.addSectionHeader("SKIN");
+    for (int i = 0; i < (int)std::size(SKINS); i++) m.addItem(i + 1, SKINS[i].name, true, i == skin);
+    juce::Component::SafePointer<Panel> me(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(skinButton), [me](int r) { if (me != nullptr && r > 0) me->setSkin(r - 1); });
+}
+void SkinButton::paintButton(juce::Graphics &g, bool over, bool)
+{
+    const auto c = getLocalBounds().toFloat().reduced(1);
+    g.setColour(Colour(0xff0b1012).withAlpha(over ? 1.0f : 0.85f)); g.fillEllipse(c); g.setColour(AMBER.withAlpha(over ? 1.0f : 0.8f)); g.drawEllipse(c.reduced(0.6f), 1.2f);
+    const auto in = c.reduced(5); g.drawEllipse(in, 1.2f); juce::Path half; half.addPieSegment(in, 0, juce::MathConstants<float>::pi, 0); g.fillPath(half);      /* a half filled disc: the look */
+}
 void Panel::fit(double s, double near)
 {
+    lastS = s; lastNear = near;
     auto at = [s](int v) { return juce::jmax(1, juce::roundToInt(v * s)); }; bool changed = zoomed != (near > 0); zoomed = near > 0; near = juce::jmin(near, 2.0);
-    if (std::abs(s - plain.px) > 1e-4) { window.fit(at(WINDOW.getWidth()), at(WINDOW.getHeight())); make(plain, s); changed = true; }
+    if (std::abs(s - plain.px) > 1e-4) { window.fit(at(WINDOW.getWidth()), at(WINDOW.getHeight())); make(plain, s, skin); changed = true; }
     if (zoomed && near <= s) near = s;
-    if (zoomed && std::abs(near - closer.px) > 1e-4) { make(closer, near); changed = true; }
+    if (zoomed && std::abs(near - closer.px) > 1e-4) { make(closer, near, skin); changed = true; }
     if (changed) repaint();
 }
-void Panel::make(Look &l, double s)
+void Panel::make(Look &l, double s, int skin)
 {
     auto at = [s](int v) { return juce::jmax(1, juce::roundToInt(v * s)); }; l.px = s; auto &knob = l.knob;
-    l.back = pics::image(pics::sized("panel_jpg", at(W), at(H)));
+    l.back = pics::image(pics::sized(skinPicture(skin, "panel") + "_jpg", at(W), at(H)));
     const int knobSize = l.knobSize = at(KNOB); knob.clear(); for (int i = 0; i < FRAMES; i++) knob.emplace_back(juce::Image::ARGB, knobSize, knobSize, true, juce::SoftwareImageType());
     const auto sheet = pics::unpack(pics::load("knobs_jpg")), mask = pics::unpack(pics::load("knobs_alpha_png")); const int q = mask.w;
     auto put = [&](const std::vector<uint8_t> &src, int from, juce::Image &to) {      /* RGBA, premultiplied, scaled */
@@ -363,6 +391,7 @@ PustekuchenEditor::PustekuchenEditor(PustekuchenProcessor &p) : AudioProcessorEd
     tips->setFinder([this](juce::Component &c, juce::Point<int> at) {
         swtd::Found f; if (auto *k = dynamic_cast<pk_ui::Control *>(&c)) { f.param = proc.param(k->param); f.label = DEF[k->param].name; }
         else if (auto *b = dynamic_cast<pk_ui::Pearl *>(&c)) f.label = b->param == MPE ? juce::String("MPE") : shownAs(b->param, (float)b->value);
+        else if (&c == &panel.skinButton) f.label = "SKIN";
         else if (&c == &panel.window) f.label = "THE CASE";
         else if (&c == &panel) f.label = panel.at(at);
         return f; });
