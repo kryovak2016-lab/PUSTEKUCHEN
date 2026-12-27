@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 
 if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
-    if(NOT CMAKE_OSX_ARCHITECTURES)
+    if(NOT CMAKE_OSX_ARCHITETURES)
         set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
     endif()
 endif()
@@ -66,7 +66,7 @@ juce_add_plugin(Pustekuchen
     BLUETOOTH_PERMISSION_ENABLED TRUE
     BLUETOOTH_PERMISSION_TEXT "PUSTEKUCHEN uses Bluetooth to connect Bluetooth MIDI keyboards and controllers.")
 
-file(GLOB PK_DATA CONFIGURE_DEPENDS res/gui/*.jpg res/gui/*.png res/gui/*.ttf)
+file(GLOB PK_DATA CONFIGURE_DEPENDS res/gui/*.jpg res/gui/*.jpeg res/gui/*.png res/gui/*.ttf)
 list(APPEND PK_DATA res/swtdr34mz-tag.png)
 juce_add_binary_data(PKData SOURCES ${PK_DATA})
 set(PK_SOURCES src/PluginProcessor.cpp src/PluginEditor.cpp)
