@@ -7,6 +7,7 @@
 #include "TipsText.h"
 #include "ManualText.h"
 #include "Keys.h"
+#include "BinaryData.h"
 using namespace pk_ui; using namespace pkp; using juce::Colour;
 
 /* the layout is that of tools/design/front.py */
@@ -82,7 +83,6 @@ void Control::mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDet
     auto *p = panel.proc.param(param); const float v = juce::jlimit(0.0f, 1.0f, p->getValue() + (float)s * 0.02f); if (std::abs(v - p->getValue()) < 1e-6f) return;
     swtd::gestureTouch(this, p); p->setValueNotifyingHost(v);
 }
-
 
 Pearl::Pearl(Panel &p, int pr, int v, juce::Point<int> at, juce::Rectangle<int> area) : param(pr), value(v), panel(p), centre(at) { setBounds(area); setMouseCursor(juce::MouseCursor::PointingHandCursor); setTitle(shownAs(pr, (float)v)); }
 /* the groups are many players: POLY is lit, SOLO is the way back to one */
@@ -165,7 +165,7 @@ void Case::blow(float dt, float breath)
         repaint(box(s).getSmallestIntegerContainer()); s.t += dt; const float push = 20 + 190 * breath;      /* the breath carries them, without it they sink */
         s.vx += (-push * (0.7f + 0.5f * s.size) - s.vx) * juce::jmin(1.0f, dt * 1.6f); s.vy += ((14 + 26 * std::sin(s.t * 1.7f + s.wob) + 18 * std::sin(s.t * 0.6f + 2 * s.wob)) * (0.5f + breath) - s.vy) * juce::jmin(1.0f, dt * 2);
         s.x += s.vx * dt * u; s.y += s.vy * dt * u; s.turn += s.spin * dt * (0.4f + breath); repaint(box(s).getSmallestIntegerContainer()); }
-    seeds.erase(std::remove_if(seeds.begin(), seeds.end(), [](const Seed &s) { return s.t > s.life || s.x < -50 || s.y > 630 || s.y < -60; }), seeds.end());
+    seeds.erase(std::remove_if(seeds.begin(), seeds.end(), [&](const Seed &s) { return s.t > s.life || s.x < -50 || s.y > 630 || s.y < -60; }), seeds.end());
     due += dt * breath * breath * 9.0f; if (breath < 0.02f) due = juce::jmin(due, 0.6f);
     while (due > 1 && seeds.size() < 36) { due -= 1; Seed s; const float w0 = 2.0f + 2.4f * rnd.nextFloat(); s.x = 1292 + 78 * std::cos(w0); s.y = 92 + 74 * std::sin(w0) * (rnd.nextBool() ? 1.0f : -1.0f); s.vx = -30 - 60 * breath; s.vy = -20 + 40 * rnd.nextFloat(); s.turn = 6.28f * rnd.nextFloat(); s.spin = 1.4f * (rnd.nextFloat() - 0.5f); s.size = 0.62f + 0.38f * rnd.nextFloat(); s.t = 0; s.life = 5 + 4 * rnd.nextFloat(); s.wob = 6.28f * rnd.nextFloat(); s.pic = rnd.nextInt(12); seeds.push_back(s); }
     due = juce::jmin(due, 2.0f);
@@ -233,7 +233,7 @@ Panel::Panel(PustekuchenProcessor &p) : proc(p), window(*this)
     help.withManual(kManual, "PUSTEKUCHEN"); help.setBounds(244, 647, 28, 28); addAndMakeVisible(help); kofi.setBounds(280, 647, 28, 28); addAndMakeVisible(kofi);
     tag = pics::load("swtdr34mztag_png");
     skin = juce::jlimit(0, (int)std::size(SKINS) - 1, winsize::kept("skin", 0));
-    skinButton.setBounds(322, 649, 24, 24); skinButton.onClick = [this] { skinMenu(); }; addAndMakeVisible(skinButton);
+    skinButton.setBounds(322, 645, 150, 32); skinButton.label = SKINS[skin].name; skinButton.onClick = [this] { skinMenu(); }; addAndMakeVisible(skinButton);
     entry.setBounds(NAME.reduced(2, 2)); entry.setFont(juce::Font(juce::FontOptions(face)).withHeight(20)); entry.setJustification(juce::Justification::centred); entry.setInputRestrictions(24); entry.setSelectAllWhenFocused(true); entry.setTextToShowWhenEmpty("NAME", AMBER.withAlpha(0.4f));
     entry.setColour(juce::TextEditor::backgroundColourId, Colour(0xff17130a)); entry.setColour(juce::TextEditor::outlineColourId, AMBER.withAlpha(0.5f)); entry.setColour(juce::TextEditor::focusedOutlineColourId, AMBER); entry.setColour(juce::TextEditor::textColourId, INK); entry.setColour(juce::TextEditor::highlightColourId, AMBER.withAlpha(0.35f)); entry.setColour(juce::TextEditor::highlightedTextColourId, juce::Colours::white);
     entry.onReturnKey = [this] { done(true); }; entry.onEscapeKey = [this] { done(false); }; addChildComponent(entry);
@@ -248,15 +248,19 @@ std::vector<szoom::Section> Panel::sections()
         v.push_back({ { x + 2, 722, wide - 4, 194 }, juce::Rectangle<float>(x, 722, wide, 26).withSizeKeepingCentre(116, 26) }); }
     return v;
 }
-/* the picture's name in BinaryData: skin_oil_panel.jpg is skin_oil_panel */
+/* the picture's name in BinaryData: skin_oil_panel.jpg is skin_oil_panel.
+   an empty winds field falls back to the classic case pictures (winds0/1/2). */
 juce::String Panel::skinPicture(int n, const char *part)
 {
-    const juce::String f = SKINS[n].file; return f.isEmpty() ? juce::String(part) : "skin_" + f + "_" + part;
+    const juce::String f = SKINS[n].file, wf = SKINS[n].winds;
+    if (juce::String(part) == "winds") return wf.isEmpty() ? juce::String(part) : "skin_" + wf + "_" + part;
+    return f.isEmpty() ? juce::String(part) : "skin_" + f + "_" + part;
 }
 void Panel::setSkin(int n)
 {
     n = juce::jlimit(0, (int)std::size(SKINS) - 1, n); if (n == skin) return;
     skin = n; winsize::keep("skin", n);
+    skinButton.label = SKINS[n].name; skinButton.repaint();
     plain.px = closer.px = 0; if (lastS > 0) fit(lastS, lastNear);
     say(juce::String("SKIN   ") + SKINS[n].name);
 }
@@ -269,9 +273,13 @@ void Panel::skinMenu()
 }
 void SkinButton::paintButton(juce::Graphics &g, bool over, bool)
 {
-    const auto c = getLocalBounds().toFloat().reduced(1);
-    g.setColour(Colour(0xff0b1012).withAlpha(over ? 1.0f : 0.85f)); g.fillEllipse(c); g.setColour(AMBER.withAlpha(over ? 1.0f : 0.8f)); g.drawEllipse(c.reduced(0.6f), 1.2f);
-    const auto in = c.reduced(5); g.drawEllipse(in, 1.2f); juce::Path half; half.addPieSegment(in, 0, juce::MathConstants<float>::pi, 0); g.fillPath(half);      /* a half filled disc: the look */
+    const auto c = getLocalBounds().toFloat().reduced(1.5f);
+    g.setColour(Colour(0xff0b1012).withAlpha(over ? 1.0f : 0.9f)); g.fillRoundedRectangle(c, 6);
+    g.setColour(AMBER.withAlpha(over ? 1.0f : 0.75f)); g.drawRoundedRectangle(c.reduced(0.5f), 5.5f, 1.4f);
+    g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+    g.setColour(AMBER.withAlpha(0.85f)); g.drawText("SKINS", c.reduced(8, 3).withWidth(46).withHeight(11), juce::Justification::centredLeft, false);
+    g.setFont(juce::Font(juce::FontOptions(11.5f)));
+    g.setColour(INK); g.drawText(label, c.reduced(8, 14), juce::Justification::centredLeft, true);
 }
 void Panel::fit(double s, double near)
 {
@@ -285,7 +293,10 @@ void Panel::fit(double s, double near)
 void Panel::make(Look &l, double s, int skin)
 {
     auto at = [s](int v) { return juce::jmax(1, juce::roundToInt(v * s)); }; l.px = s; auto &knob = l.knob;
-    l.back = pics::image(pics::sized(skinPicture(skin, "panel") + "_jpg", at(W), at(H)));
+    /* the panel picture: try the .jpg name first, then .jpeg, so either extension loads */
+    const juce::String base = skinPicture(skin, "panel"); juce::String res = base + "_jpg"; int have = 0;
+    if (BinaryData::getNamedResource(res.toRawUTF8(), have) == nullptr) res = base + "_jpeg";
+    l.back = pics::image(pics::sized(res, at(W), at(H)));
     const int knobSize = l.knobSize = at(KNOB); knob.clear(); for (int i = 0; i < FRAMES; i++) knob.emplace_back(juce::Image::ARGB, knobSize, knobSize, true, juce::SoftwareImageType());
     const auto sheet = pics::unpack(pics::load("knobs_jpg")), mask = pics::unpack(pics::load("knobs_alpha_png")); const int q = mask.w;
     auto put = [&](const std::vector<uint8_t> &src, int from, juce::Image &to) {      /* RGBA, premultiplied, scaled */
@@ -309,7 +320,7 @@ void Panel::paint(juce::Graphics &g)
     { auto f = juce::Font(juce::FontOptions(face)).withHeight(21).withExtraKerningFactor(0.06f); const float w = juce::GlyphArrangement::getStringWidth(f, t), room = (float)NAME.getWidth() - 8; if (w > room) f = f.withHeight(juce::jmax(12.0f, 21 * room / w)); g.setFont(f); }
     for (int i = 0; i < 8; i++) { const float a = (float)i * juce::MathConstants<float>::pi / 4; g.setColour(AMBER.withAlpha(0.055f)); g.drawText(t, NAME.toFloat().translated(2.2f * std::cos(a), 2.2f * std::sin(a)), juce::Justification::centred, false); }
     g.setColour(INK); g.drawText(t, NAME, juce::Justification::centred, false);
-    auto arrow = [&](juce::Rectangle<int> b, float d) { const auto c = b.getCentre().toFloat(); juce::Path p; p.addTriangle(c.x - d * 4, c.y - 7, c.x - d * 4, c.y + 7, c.x + d * 7, c.y); g.setColour(AMBER.withAlpha(0.9f)); g.fillPath(p); };
+    auto arrow = [&](juce::Rectangle<int> b, int d) { const auto c = b.getCentre().toFloat(); juce::Path p; p.addTriangle(c.x - d * 4, c.y - 7, c.x - d * 4, c.y + 7, c.x + d * 7, c.y); g.setColour(AMBER.withAlpha(0.9f)); g.fillPath(p); };
     arrow(PREV, -1); arrow(NEXT, 1);
     g.setColour(AMBER.withAlpha(0.8f)); g.setFont(juce::Font(juce::FontOptions(face)).withHeight(14).withExtraKerningFactor(0.06f)); g.drawText(entry.isVisible() ? "OK" : "SAVE", SAVE, juce::Justification::centred, false); g.drawRoundedRectangle(SAVE.toFloat().withSizeKeepingCentre(46, 20), 4, 1.0f);
     { juce::Graphics::ScopedSaveState s(g); juce::Path c; c.addRoundedRectangle(r, 4); g.reduceClipRegion(c); g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.10f), r.getX() + 60, r.getY(), juce::Colours::transparentWhite, r.getX() + 90, r.getBottom() + 6, false)); g.fillRect(r); }
@@ -388,10 +399,10 @@ PustekuchenEditor::PustekuchenEditor(PustekuchenProcessor &p) : AudioProcessorEd
     if (s <= 0.1) s = 0.8;
     s = juce::jlimit(0.4, 2.0, s); setSize(juce::roundToInt(Panel::W * s), juce::roundToInt(Panel::H * s)); ready = true; sharp();
     tips = std::make_unique<swtd::Tips>(this, "pustekuchen", kTips);
-    tips->setFinder([this](juce::Component &c, juce::Point<int> at) {
+    tips->setFinder([this](const juce::Component &c, juce::Point<int> at) {
         swtd::Found f; if (auto *k = dynamic_cast<pk_ui::Control *>(&c)) { f.param = proc.param(k->param); f.label = DEF[k->param].name; }
         else if (auto *b = dynamic_cast<pk_ui::Pearl *>(&c)) f.label = b->param == MPE ? juce::String("MPE") : shownAs(b->param, (float)b->value);
-        else if (&c == &panel.skinButton) f.label = "SKIN";
+        else if (&c == &panel.skinButton) f.label = "SKINS";
         else if (&c == &panel.window) f.label = "THE CASE";
         else if (&c == &panel) f.label = panel.at(at);
         return f; });
