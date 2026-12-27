@@ -1,116 +1,144 @@
-# PUSTEKUCHEN - the plugin (VST3; AU on the Mac, LV2 on Linux) and the standalone app, with JUCE 8.
-#   cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release
-# JUCE comes from GitHub (or -DPK_JUCE_DIR=/path/to/JUCE).
-cmake_minimum_required(VERSION 3.22)
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz (PUSTEKUCHEN) */
+/* The open case: eight woodwinds on velvet whose keys follow the notes, a dandelion clock that loses its seeds to the
+ * breath, below them the front. All parts are rendered 3D models (tools/design), this code only moves and lights them. */
+#pragma once
+#include "PluginProcessor.h"
+#include "Pictures.h"
+#include "SwtdKofi.h"
+#include "SwtdHelp.h"
+#include "SwtdWelcome.h"
+#include "SectionZoom.h"
 
-if(APPLE)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
-    if(NOT CMAKE_OSX_ARCHITETURES)
-        set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
-    endif()
-endif()
-# Windows: build the MSVC runtime into the plugin (no MSVCP140.dll needed). Must be set before project().
-if(WIN32)
-    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-endif()
-
-file(STRINGS VERSION PK_VERSION LIMIT_COUNT 1)
-string(STRIP "${PK_VERSION}" PK_VERSION)
-project(Pustekuchen VERSION ${PK_VERSION} LANGUAGES C CXX)
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-set(PK_JUCE_DIR "" CACHE PATH "a JUCE checkout (empty: from GitHub)")
-set(PK_FORMATS "" CACHE STRING "the formats (empty: VST3 and Standalone; AU on the Mac, LV2 on Linux)")
-option(PK_TOOLS "the panel's picture and the tests (tools/)" OFF)
-if(PK_JUCE_DIR)
-    add_subdirectory(${PK_JUCE_DIR} juce)
-else()
-    include(FetchContent)
-    FetchContent_Declare(juce
-        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-        GIT_TAG 8.0.15
-        GIT_SHALLOW TRUE)
-    FetchContent_MakeAvailable(juce)
-endif()
-
-if(PK_FORMATS)
-    set(FORMATS ${PK_FORMATS})
-else()
-    set(FORMATS VST3 Standalone)
-    if(APPLE)
-        list(APPEND FORMATS AU)
-    elseif(UNIX)
-        list(APPEND FORMATS LV2)
-    endif()
-endif()
-
-juce_add_plugin(Pustekuchen
-    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/res/icon.png"
-    PRODUCT_NAME "PUSTEKUCHEN"
-    COMPANY_NAME "swtdr34mz"
-    BUNDLE_ID "com.swtdr34mz.pustekuchen"
-    PLUGIN_MANUFACTURER_CODE Swtd
-    PLUGIN_CODE Pstk
-    FORMATS ${FORMATS}
-    IS_SYNTH TRUE
-    NEEDS_MIDI_INPUT TRUE
-    NEEDS_MIDI_OUTPUT FALSE
-    IS_MIDI_EFFECT FALSE
-    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
-    COPY_PLUGIN_AFTER_BUILD FALSE
-    VST3_CATEGORIES Instrument Synth
-    AU_MAIN_TYPE kAudioUnitType_MusicDevice
-    LV2URI "https://github.com/swtdr34mz-afk/PUSTEKUCHEN"
-    MICROPHONE_PERMISSION_ENABLED FALSE
-    BLUETOOTH_PERMISSION_ENABLED TRUE
-    BLUETOOTH_PERMISSION_TEXT "PUSTEKUCHEN uses Bluetooth to connect Bluetooth MIDI keyboards and controllers.")
-
-file(GLOB PK_DATA CONFIGURE_DEPENDS res/gui/*.jpg res/gui/*.jpeg res/gui/*.png res/gui/*.ttf)
-list(APPEND PK_DATA res/swtdr34mz-tag.png)
-juce_add_binary_data(PKData SOURCES ${PK_DATA})
-set(PK_SOURCES src/PluginProcessor.cpp src/PluginEditor.cpp)
-set(PK_INCLUDES src common dsp)
-
-target_sources(Pustekuchen PRIVATE ${PK_SOURCES})
-if(MSVC)
-    target_compile_options(Pustekuchen PRIVATE /fp:fast /O2 /bigobj)
-else()
-    target_compile_options(Pustekuchen PRIVATE -O3 -ffast-math -fno-finite-math-only)
-endif()
-target_include_directories(Pustekuchen PRIVATE ${PK_INCLUDES})
-target_compile_definitions(Pustekuchen PUBLIC
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0
-    JUCE_REPORT_APP_USAGE=0)
-target_link_libraries(Pustekuchen
-    PRIVATE
-        PKData
-        juce::juce_audio_utils
-    PUBLIC
-        juce::juce_recommended_config_flags
-        $<$<NOT:$<PLATFORM_ID:Linux>>:juce::juce_recommended_lto_flags>      # (GCC 11's link-time optimiser crashes on this plugin)
-        juce::juce_recommended_warning_flags)
-
-# the panel as a picture and the plugin's tests, without a DAW
-if(PK_TOOLS)
-    set(PK_TOOL_DEFS
-        JucePlugin_Name="PUSTEKUCHEN" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0
-        JucePlugin_IsMidiEffect=0 JucePlugin_EditorRequiresKeyboardFocus=0
-        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_REPORT_APP_USAGE=0
-        JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XSHM=0 JUCE_USE_XRENDER=0 JUCE_USE_XCURSOR=0
-        JUCE_MODAL_LOOPS_PERMITTED=1)
-    juce_add_binary_data(PKToolData SOURCES ${PK_DATA})
-    foreach(t pk_test)
-        juce_add_console_app(${t} PRODUCT_NAME "${t}")
-        target_sources(${t} PRIVATE tools/${t}.cpp ${PK_SOURCES})
-        target_include_directories(${t} PRIVATE ${PK_INCLUDES})
-        target_compile_definitions(${t} PRIVATE ${PK_TOOL_DEFS})
-        target_link_libraries(${t} PRIVATE PKToolData juce::juce_audio_utils juce::juce_recommended_config_flags)
-    endforeach()
-endif()
-
-# the plugin standard's checks, the same for all plugins (common/tools): -DSWTD_STANDARD=ON, target StandardTest
-include(common/tools/standard.cmake)
+namespace pk_ui {
+class Panel;
+class Control : public juce::Component      /* a knob */
+{
+public:
+    Control(Panel &p, int param);
+    void paint(juce::Graphics &) override;
+    bool hitTest(int, int) override;
+    void mouseDown(const juce::MouseEvent &) override;
+    void mouseDrag(const juce::MouseEvent &) override;
+    void mouseUp(const juce::MouseEvent &) override;
+    void mouseDoubleClick(const juce::MouseEvent &) override;
+    void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &) override;
+    void mouseEnter(const juce::MouseEvent &) override;
+    void mouseExit(const juce::MouseEvent &) override;
+    const int param; float drawn = -1;
+private:
+    void wear(int size);
+    Panel &panel; float start = 0; bool open = false; const float shade; juce::Image made; int madeFor = 0;
+};
+class Pearl : public juce::Component        /* a button of mother of pearl, lit from within */
+{
+public:
+    Pearl(Panel &p, int param, int value, juce::Point<int> at, juce::Rectangle<int> area);
+    void paint(juce::Graphics &) override;
+    void mouseDown(const juce::MouseEvent &) override;
+    bool on() const; void tick(float dt);
+    const int param, value;
+private:
+    Panel &panel; const juce::Point<int> centre; float glow = -1, shown = -1;
+};
+class Case : public juce::Component         /* the window: instruments, keys, light, flying seeds */
+{
+public:
+    explicit Case(Panel &p) : panel(p) { setOpaque(true); }
+    void paint(juce::Graphics &) override;
+    void mouseMove(const juce::MouseEvent &) override;
+    void mouseExit(const juce::MouseEvent &) override;
+    void mouseDown(const juce::MouseEvent &) override;
+    void step(float dt);
+    void fit(int w, int h);
+    int who(juce::Point<int>) const;        /* the instrument there, -1: none */
+    float light(int i) const { return row[i].light; }
+    int flying() const { return (int)seeds.size(); }
+private:
+    enum { ROWS = 9 };      /* eight instruments and the dandelion */
+    struct Row { float light = -1, dlight = -1, key[14] {}, dkey[14] {}; int x0 = 0, y0 = 0, x1 = 0, y1 = 0; std::vector<int> kx; };
+    struct Seed { float x, y, vx, vy, turn, spin, size, t, life, wob; int pic; };
+    void draw(juce::Rectangle<int>);
+    void blow(float dt, float breath);
+    static void fingers(int inst, int note, bool closed[14]);
+    Panel &panel; Row row[ROWS]; pics::Rgb state[3]; std::vector<uint8_t> a, b, w; juce::Image out, seedPic; std::vector<Seed> seeds; float due = 0; int hover = -1; bool first = true; juce::Random rnd { 7 };
+};
+class Help : public swtd::HelpButton
+{
+public:
+    using swtd::HelpButton::HelpButton;
+    void paint(juce::Graphics &) override;
+};
+/* the looks: the rendered original, four painted ones (tools/design/skins.py) and the three BRUTKASTEN ones.
+   winds empty: the classic case pictures (winds0/1/2.jpg) are kept under the new panel. */
+struct Skin { const char *name, *file, *winds; };
+inline constexpr Skin SKINS[] = {
+    { "CLASSIC", "", "" },
+    { "OIL SLICK", "oil", "oil" },
+    { "CANDY", "candy", "candy" },
+    { "CRYSTAL ZEBRA", "crystal", "crystal" },
+    { "BONE & LACQUER", "bone", "bone" },
+    { "BRUTKASTEN RED", "brutk_red", "" },
+    { "BRUTKASTEN GREEN", "brutk_green", "" },
+    { "BRUTKASTEN RAINBOW", "brutk_rainbow", "" }
+};
+class SkinButton : public juce::Button
+{
+public:
+    SkinButton() : juce::Button("SKINS") { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    void paintButton(juce::Graphics &, bool over, bool down) override;
+    juce::String label;
+};
+class Panel : public juce::Component, private juce::Timer
+{
+public:
+    static constexpr int W = 1500, H = 960;
+    explicit Panel(PustekuchenProcessor &);
+    void paint(juce::Graphics &) override;
+    void mouseDown(const juce::MouseEvent &) override;
+    void step(int dir);
+    void askName();
+    juce::String at(juce::Point<int>) const;
+    juce::String soundName() const { const int in = juce::roundToInt(proc.value(pkp::INST)); if (in != proc.soundInst) return pkp::instName(in); const auto u = proc.userName(); return u.isNotEmpty() ? u : proc.getProgramName(proc.program); }
+    void fit(double scale, double near = 0);     /* near: the size under a section zoom, 0: none */
+    static std::vector<szoom::Section> sections();
+    void show(int p); void say(const juce::String &t, double ms = 1300);
+    void choose(int inst);                  /* the same again: back to the solo instrument */
+    void tick(float dt);
+    PustekuchenProcessor &proc;
+    juce::OwnedArray<Control> controls; juce::OwnedArray<Pearl> pearls;
+    Case window;
+    SkinButton skinButton; int skin = 0;
+    void setSkin(int n); void skinMenu();
+    static juce::String skinPicture(int skin, const char *part);
+    swtd::KofiButton kofi; Help help { "pustekuchen" };
+    struct Look { juce::Image back; std::vector<juce::Image> knob; int knobSize = 0; double px = 0; };      /* the front, made for one size */
+    const Look &look() const { return zoomed && closer.px > 0 ? closer : plain; }
+    juce::Image tag; juce::Typeface::Ptr face;
+private:
+    static void make(Look &, double s, int skin);
+    double lastS = 0, lastNear = 0;
+    Look plain, closer; bool zoomed = false;
+    void timerCallback() override;
+    void menu(); void done(bool keep);
+    juce::TextEditor entry; int shown = -1, lastSolo = pk::alive::A_BASS; juce::String seen, note; double noteEnd = 0, last = 0;
+};
+}
+class PustekuchenEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit PustekuchenEditor(PustekuchenProcessor &);
+    ~PustekuchenEditor() override;
+    void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0b0a0a)); }
+    void resized() override;
+    void sharp() { stopTimer(); timerCallback(); timerCallback(); }
+    pk_ui::Panel panel;
+    szoom::Driver zoom;                      /* (after the panel: gone before it) */
+    juce::Component *welcomeCard() const { return card.get(); }
+private:
+    void timerCallback() override;
+    std::unique_ptr<swtd::Tips> tips; std::unique_ptr<swtd::ValueEntry> values; std::unique_ptr<welcome::Card> card;
+    double wanted() const;
+    PustekuchenProcessor &proc; bool ready = false; double nearBefore = 0;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PustekuchenEditor)
+};
